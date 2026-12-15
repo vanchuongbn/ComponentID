@@ -76,6 +76,7 @@ Public Class frmExpectDC
                     cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 100).Value = Environment.UserName
                     cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason
                     cn.Open()
+                    Datalayer.SetOperationReason(cn, reason)
                     cmd.ExecuteNonQuery()
                 End Using
             End Using
@@ -233,6 +234,7 @@ Public Class frmExpectDC
                     cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason
                     cmd.Parameters.Add("@MfgPN", SqlDbType.NVarChar, 100).Value = selectedMfgPN
                     cn.Open()
+                    Datalayer.SetOperationReason(cn, reason)
                     Dim result As Object = cmd.ExecuteScalar()
                     Dim rowsUpdated As Integer = If(result Is Nothing OrElse result Is DBNull.Value, 0, Convert.ToInt32(result))
                     cn.Close()
@@ -249,8 +251,8 @@ Public Class frmExpectDC
 
     Private Function PromptDateChangeReason(ByVal prompt As String) As String
         Dim reason As String = Microsoft.VisualBasic.Interaction.InputBox(prompt, "Date change audit").Trim()
-        If reason = String.Empty Then
-            MessageBox.Show("Reason is required. No update was performed.", "Reason required",
+        If reason = String.Empty OrElse reason.Length > 200 Then
+            MessageBox.Show("Reason must contain 1 to 200 characters. No update was performed.", "Reason required",
                             MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return Nothing
         End If
@@ -286,6 +288,7 @@ Public Class frmExpectDC
                     cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 100).Value = Environment.UserName
                     cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason
                     cn.Open()
+                    Datalayer.SetOperationReason(cn, reason)
                     cmd.ExecuteNonQuery()
                 End Using
             End Using
