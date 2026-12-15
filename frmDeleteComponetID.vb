@@ -77,7 +77,7 @@ Public Class frmDeleteComponetID
         End If
 
         Try
-            Using cn As Datalayer.GetConnection()
+            Using cn As SqlConnection = Datalayer.GetConnection()
                 Using cmd As New SqlCommand("dbo.p_GetInforComponetID_ByList", cn)
                     cmd.CommandType = CommandType.StoredProcedure
 
@@ -161,7 +161,7 @@ Public Class frmDeleteComponetID
         If result <> DialogResult.Yes Then Exit Sub
 
         Try
-            Using cn As Datalayer.GetConnection()
+            Using cn As SqlConnection = Datalayer.GetConnection()
                 Using cmd As New SqlCommand("dbo.p_DeleteComponentID_ByList", cn)
                     cmd.CommandType = CommandType.StoredProcedure
 
