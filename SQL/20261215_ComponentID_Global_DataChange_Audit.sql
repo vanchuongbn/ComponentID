@@ -316,13 +316,7 @@ BEGIN
         WHERE ComponentID=@ComponentID;
 
         DELETE dbo.ComponentIDController_WH
-        WHERE ControlID=@controllID_wh
-          AND NOT EXISTS
-          (
-              SELECT 1
-              FROM dbo.ComponentID_tbl_WH
-              WHERE ControllID=@controllID_wh
-          );
+        WHERE ControlID=@controllID_wh;
 
         COMMIT TRANSACTION;
     END TRY
