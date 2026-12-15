@@ -81,7 +81,7 @@ BEGIN
         IF YEAR(DATEADD(DAY,3,@IsoResult))=@WeekYear AND DATEPART(ISO_WEEK,@IsoResult)=53
             RETURN @IsoResult;
 
-        /* Invalid ISO week 53: use an exact UHAN mapping for this MfgPN first. */
+        /* Invalid ISO week 53: prefer exact UHAN mapping for this MfgPN. */
         DECLARE @NormalizedMfgPN NVARCHAR(150)=UPPER(NULLIF(LTRIM(RTRIM(@MfgPN)),N''));
         DECLARE @UhanOverride DATE=NULL;
         IF @NormalizedMfgPN IS NOT NULL
@@ -89,6 +89,21 @@ BEGIN
             SELECT @UhanOverride=Ex_DateCode
             FROM dbo.ComponentID_DateCode_Week53_UHAN
             WHERE DateCode=@s AND MfgPN=@NormalizedMfgPN AND IsActive=1;
+        END
+        ELSE
+        BEGIN
+            /* If the same week-53 DateCode has multiple UHAN dates, MfgPN is mandatory. */
+            IF
+            (
+                SELECT COUNT(DISTINCT Ex_DateCode)
+                FROM dbo.ComponentID_DateCode_Week53_UHAN
+                WHERE DateCode=@s AND IsActive=1
+            )>1
+                RETURN NULL;
+
+            SELECT @UhanOverride=MIN(Ex_DateCode)
+            FROM dbo.ComponentID_DateCode_Week53_UHAN
+            WHERE DateCode=@s AND IsActive=1;
         END;
         IF @UhanOverride IS NOT NULL RETURN @UhanOverride;
 
