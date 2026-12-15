@@ -160,6 +160,12 @@ Public Class frmUpdateMRB
                             MessageBoxIcon.Question)
 
         If result <> DialogResult.Yes Then Exit Sub
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then
+            MessageBox.Show("Reason must contain 1 to 400 characters. No change was performed.")
+            Exit Sub
+        End If
+        Dim changeConfirmed As Boolean = False
 
         Try
             Using cn As SqlConnection = Datalayer.GetConnection()
@@ -175,13 +181,18 @@ Public Class frmUpdateMRB
                     cmd.Parameters.Add("@UserName", SqlDbType.NVarChar, 50).Value = user.Trim()
 
                     cn.Open()
+                    Datalayer.SetOperationReason(cn, auditReason)
                     cmd.ExecuteNonQuery()
+                    changeConfirmed = True
                 End Using
             End Using
 
             MessageBox.Show("Update MRB thành công và đã lưu lịch sử!", "OK", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
         Catch ex As Exception
+            If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("Update MRB list", auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MessageBox.Show(ex.Message, "SQL Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
