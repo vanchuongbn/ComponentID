@@ -1045,7 +1045,7 @@ Public Class frmUpdate
 
         ' 1) Insert log
         Try
-            Using cn As Datalayer.GetConnection(),
+            Using cn As SqlConnection = Datalayer.GetConnection(),
               cmd As New SqlCommand("p_InsertPrint_MSL_Remaintime", cn)
 
                 cmd.CommandType = CommandType.StoredProcedure
