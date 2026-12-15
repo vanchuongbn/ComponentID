@@ -26,7 +26,7 @@ Public Class Datalayer
             'Dim connectionString As String _
             ' = "Data Source=(local);Initial Catalog=UnigenTrax;Persist Security Info=True;User ID=sa;Password=p@ssw0rd"
             ' ''    = "Data Source=192.168.1.70;Initial Catalog=UnigenTrax;User ID=UnigenTrax;Password=Trax123; " 'providerName = System.Data.SqlClient"
-            Return New SqlConnection(connectionString)
+            Return CreateAuditedConnection(connectionString)
 
         Catch ex As Exception
             System.Windows.Forms.MessageBox.Show(ex.ToString())
@@ -34,6 +34,51 @@ Public Class Datalayer
         End Try
 
     End Function
+
+
+    ' All UnigenTrax connections carry the authenticated ComponentID operator context.
+    ' SQL DML audit triggers read these values from SESSION_CONTEXT.
+    Public Shared Function CreateAuditedConnection(ByVal connectionString As String) As SqlConnection
+        If String.IsNullOrWhiteSpace(connectionString) Then
+            Throw New ArgumentException("Connection string không được để trống.", NameOf(connectionString))
+        End If
+
+        Dim builder As New SqlConnectionStringBuilder(connectionString)
+        If String.IsNullOrWhiteSpace(builder.ApplicationName) OrElse
+           builder.ApplicationName = ".Net SqlClient Data Provider" Then
+            builder.ApplicationName = "ComponentID"
+        End If
+
+        Dim cn As New SqlConnection(builder.ConnectionString)
+        AddHandler cn.StateChange, AddressOf ApplyComponentIDAuditContext
+        Return cn
+    End Function
+
+    Private Shared Sub ApplyComponentIDAuditContext(ByVal sender As Object, ByVal e As StateChangeEventArgs)
+        If e.CurrentState <> ConnectionState.Open Then Return
+
+        Dim cn As SqlConnection = TryCast(sender, SqlConnection)
+        If cn Is Nothing Then Return
+
+        Dim actor As String = If(String.IsNullOrWhiteSpace(LoginName),
+                                 Environment.UserName,
+                                 LoginName.Trim())
+
+        Using cmd As New SqlCommand("
+EXEC sys.sp_set_session_context @key=N'ComponentID.Actor', @value=@Actor;
+EXEC sys.sp_set_session_context @key=N'ComponentID.Module', @value=@ModuleName;
+EXEC sys.sp_set_session_context @key=N'ComponentID.Reason', @value=@Reason;
+EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@CorrelationId;", cn)
+            cmd.CommandType = CommandType.Text
+            cmd.CommandTimeout = 15
+            cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor
+            cmd.Parameters.Add("@ModuleName", SqlDbType.NVarChar, 128).Value = "ComponentID WinForms"
+            cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value =
+                "Legacy UI operation; inspect before/after snapshots for exact field changes."
+            cmd.Parameters.Add("@CorrelationId", SqlDbType.NVarChar, 36).Value = Guid.NewGuid().ToString("D")
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
 
     Public Username As String = "None"
 
