@@ -116,6 +116,12 @@ Public Class frmDeleteWO_ComponentTriniti
                                              "DeleteComponetID", _
                                              MessageBoxButtons.YesNo)
                 If (result = DialogResult.Yes) Then
+                    Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+                    If auditReason.Length = 0 OrElse auditReason.Length > 400 Then
+                        MessageBox.Show("Reason must contain 1 to 400 characters. No change was performed.")
+                        Exit Sub
+                    End If
+                    Dim changeConfirmed As Boolean = False
 
 
                     Try
@@ -128,13 +134,18 @@ Public Class frmDeleteWO_ComponentTriniti
                                 cmd.Parameters.Add("@WOComPID", SqlDbType.Int).Value = Convert.ToInt32(controlID.Text.Trim())
                                 cmd.Parameters.Add("@Users", SqlDbType.NVarChar, 50).Value = If(String.IsNullOrWhiteSpace(Datalayer.LoginName), Environment.UserName, Datalayer.LoginName.Trim())
                                 cn.Open()
+                                Datalayer.SetOperationReason(cn, auditReason)
                                 cmd.ExecuteNonQuery()
+                                changeConfirmed = True
                             End Using
                         End Using
 
                         hienthi()
                         Me.ShowComponentID()
                     Catch ex As Exception
+                        If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("Delete WO ComponentID", auditReason, ex) Then
+                            MessageBox.Show("Failure audit could not be saved.")
+                        End If
                         MessageBox.Show(ex.Message)
                     End Try
                    
