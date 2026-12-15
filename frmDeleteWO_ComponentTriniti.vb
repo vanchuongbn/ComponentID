@@ -5,7 +5,7 @@ Public Class frmDeleteWO_ComponentTriniti
     Dim cmd As SqlCommand
     Public Sub ShowComponentID()
         Try
-            connection = New SqlConnection(Datalayer.GetConnection.ConnectionString)
+            connection = Datalayer.GetConnection()
             cmd = New SqlCommand("p_GetInforComponetID_WO_TRINITY", connection)
             cmd.CommandType = System.Data.CommandType.StoredProcedure
             connection.Open()
@@ -20,7 +20,7 @@ Public Class frmDeleteWO_ComponentTriniti
                 'If dt.Rows.Count > 0 Then
                 '    controlID_WH.Text = dt.Rows(0)("ControllID").ToString().Trim()
                 '    Try 'get controlID from tblControlID_Origin
-                '        connection = New SqlConnection(Datalayer.GetConnection.ConnectionString)
+                '        connection = Datalayer.GetConnection()
                 '        cmd = New SqlCommand("p_GetControlID", connection)
                 '        cmd.CommandType = System.Data.CommandType.StoredProcedure
                 '        connection.Open()
@@ -138,7 +138,7 @@ Public Class frmDeleteWO_ComponentTriniti
                         hienthi()
 
                         'Delete from  tblcomponent wo
-                        connection = New SqlConnection(Datalayer.GetConnection.ConnectionString)
+                        connection = Datalayer.GetConnection()
                         cmd = New SqlCommand("p_DeleteComponentIDWO_TRINITY", connection)
                         cmd.CommandType = System.Data.CommandType.StoredProcedure
                         connection.Open()
