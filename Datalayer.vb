@@ -116,9 +116,7 @@ EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@Corre
     Public Function PopulateForm(ByVal Ten_Thu_tuc As String) As SqlDataReader
         Dim SqlDr As SqlDataReader
         Try
-            Dim SqlConn As SqlConnection = New SqlConnection
-
-            SqlConn.ConnectionString = Strconn_66
+            Dim SqlConn As SqlConnection = CreateAuditedConnection(Strconn_66)
             SqlConn.Open()
             Dim Sqlcmd As SqlCommand = New SqlCommand("" & Ten_Thu_tuc & "", SqlConn)
             SqlDr = Sqlcmd.ExecuteReader
