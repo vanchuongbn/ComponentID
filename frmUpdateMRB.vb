@@ -94,7 +94,7 @@ Public Class frmUpdateMRB
         End If
 
         Try
-            Using cn As New SqlConnection(Datalayer.GetConnection.ConnectionString)
+            Using cn As Datalayer.GetConnection()
                 Using cmd As New SqlCommand("dbo.p_GetInforComponetID_ByList", cn)
                     cmd.CommandType = CommandType.StoredProcedure
 
@@ -162,7 +162,7 @@ Public Class frmUpdateMRB
         If result <> DialogResult.Yes Then Exit Sub
 
         Try
-            Using cn As New SqlConnection(Datalayer.GetConnection.ConnectionString)
+            Using cn As Datalayer.GetConnection()
                 Using cmd As New SqlCommand("dbo.p_UpdateComponentID_MRB_ByList", cn)
                     cmd.CommandType = CommandType.StoredProcedure
 
