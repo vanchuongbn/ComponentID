@@ -83,7 +83,7 @@ EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@Corre
     Public Username As String = "None"
 
     Public Shared Function getDataset(ByVal [select] As String) As DataSet
-        Using conn As SqlConnection = New SqlConnection(GetConnection.ConnectionString)
+        Using conn As SqlConnection = GetConnection()
             Dim da As SqlDataAdapter = New SqlDataAdapter([select], conn)
             Dim ds As DataSet = New DataSet()
             da.Fill(ds)
@@ -94,7 +94,7 @@ EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@Corre
     Public Shared Function DataTable_Sql(ByVal sql As String) As DataTable
         Try
 
-            Using conn As SqlConnection = New SqlConnection(GetConnection.ConnectionString)
+            Using conn As SqlConnection = GetConnection()
 
                 Using dap As SqlDataAdapter = New SqlDataAdapter(sql, conn)
 
