@@ -574,9 +574,13 @@ Public Class frm_Component_CheckPrinted_History
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information)
 
-            ' ===== 4) (Tuỳ chọn) Refresh lại grid sau khi update =====
-            ' Nếu anh muốn tự reload:
-            ' btnSearch.PerformClick()
+            ' Reload the same search after the committed update.
+            RunFIFO(txtComponentID.Text.Trim(),
+                    txtUGPN_.Text.Trim(),
+                    GetFromDate(),
+                    GetToDate(),
+                    "NONE",
+                    Nothing)
 
         Catch ex As SqlException
             MessageBox.Show("Lỗi SQL khi cập nhật DateExpire:" & Environment.NewLine & ex.Message,
