@@ -131,6 +131,7 @@ VALUES
  (N'tblBroker'),
  (N'tblAuthentic'),
  (N'tblUnAuthentic'),
+ (N'ComponentID_DateCode_Week53_UHAN'),
  (N'ComponentID_DateExpire_Log'),
  (N'ComponentID_StorageLoc_Log'),
  (N'ComponentLocationTransferHistory_WH'),
