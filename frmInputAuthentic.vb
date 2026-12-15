@@ -71,156 +71,108 @@ Public Class frmInputAuthentic
         End While
     End Sub
     Private Sub Add_Role(ByVal NX As String)
-        Dim obj, obj1 As ListItem
-        Dim str As String = ""
-        If NX = "N" Then
-            If Me.LstBroker.SelectedItems.Count = 0 Or Me.LstBroker.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
-        Else
-            If Me.LstBroker.SelectedItems.Count = 0 Or Me.LstBrokerAdded.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
+        If Me.LstBroker.SelectedItems.Count = 0 Then
+            MsgBox("Please select one Broker Name")
+            Exit Sub
         End If
-
-        obj = CType(Me.LstBroker.SelectedItem, ListItem)
-        obj1 = CType(Me.LstBroker.SelectedItem, ListItem)
-        conn = Datalayer.GetConnection()
-        cmd = New SqlCommand("SP_tblAuthentic_Add", conn)
-        cmd.CommandType = CommandType.StoredProcedure
-        obj = CType(Me.LstBroker.SelectedItem, ListItem)
-        cmd.Parameters.Add(New SqlParameter("@BrokerName", obj.ID.Trim()))
-        cmd.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+        Dim selectedBroker As ListItem = CType(Me.LstBroker.SelectedItem, ListItem)
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
         Try
-            Me.conn.Open()
-            cmd.ExecuteNonQuery()
-            'MsgBox(str)
-            conn.Close()
-        Catch ex As SqlException
-            conn.Close()
+            Using auditConnection As SqlConnection = Datalayer.GetConnection()
+                Using auditCommand As New SqlCommand("SP_tblAuthentic_Add", auditConnection)
+                    auditCommand.CommandType = CommandType.StoredProcedure
+                    auditCommand.Parameters.Add(New SqlParameter("@BrokerName", selectedBroker.ID.Trim()))
+                    auditCommand.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+                    auditConnection.Open()
+                    Datalayer.SetOperationReason(auditConnection, auditReason)
+                    auditCommand.ExecuteNonQuery()
+                End Using
+            End Using
+        Catch ex As Exception
+            If Not Datalayer.TryRecordAuditFailure("SP_tblAuthentic_Add " & NX, auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MsgBox(ex.Message)
-            Exit Sub
-        Catch exp As Exception
-            conn.Close()
-            MsgBox(exp.Message)
-            Exit Sub
         End Try
     End Sub
     Private Sub Add_Role_Un(ByVal NX As String)
-        Dim obj, obj1 As ListItem
-        Dim str As String = ""
-        If NX = "N" Then
-            If Me.lstBroker1.SelectedItems.Count = 0 Or Me.lstBroker1.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
-        Else
-            If Me.lstBroker1.SelectedItems.Count = 0 Or Me.LstBrokerAdded1.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
+        If Me.lstBroker1.SelectedItems.Count = 0 Then
+            MsgBox("Please select one Broker Name")
+            Exit Sub
         End If
-
-        obj = CType(Me.lstBroker1.SelectedItem, ListItem)
-        obj1 = CType(Me.lstBroker1.SelectedItem, ListItem)
-        conn = Datalayer.GetConnection()
-        cmd = New SqlCommand("SP_tblAuthentic_Add_Un", conn)
-        cmd.CommandType = CommandType.StoredProcedure
-        obj = CType(Me.lstBroker1.SelectedItem, ListItem)
-        cmd.Parameters.Add(New SqlParameter("@BrokerName", obj.ID.Trim()))
-        cmd.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+        Dim selectedBroker As ListItem = CType(Me.lstBroker1.SelectedItem, ListItem)
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
         Try
-            Me.conn.Open()
-            cmd.ExecuteNonQuery()
-            'MsgBox(str)
-            conn.Close()
-        Catch ex As SqlException
-            conn.Close()
+            Using auditConnection As SqlConnection = Datalayer.GetConnection()
+                Using auditCommand As New SqlCommand("SP_tblAuthentic_Add_Un", auditConnection)
+                    auditCommand.CommandType = CommandType.StoredProcedure
+                    auditCommand.Parameters.Add(New SqlParameter("@BrokerName", selectedBroker.ID.Trim()))
+                    auditCommand.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+                    auditConnection.Open()
+                    Datalayer.SetOperationReason(auditConnection, auditReason)
+                    auditCommand.ExecuteNonQuery()
+                End Using
+            End Using
+        Catch ex As Exception
+            If Not Datalayer.TryRecordAuditFailure("SP_tblAuthentic_Add_Un " & NX, auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MsgBox(ex.Message)
-            Exit Sub
-        Catch exp As Exception
-            conn.Close()
-            MsgBox(exp.Message)
-            Exit Sub
         End Try
     End Sub
 
     Private Sub Delete_Role_Un(ByVal NX As String)
-        Dim obj, obj1 As ListItem
-        Dim str As String = ""
-        If NX = "X" Then
-            If Me.LstBrokerAdded1.SelectedItems.Count = 0 Or Me.LstBrokerAdded1.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
-        Else
-            If Me.LstBrokerAdded1.SelectedItems.Count = 0 Or Me.LstBrokerAdded1.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
+        If Me.LstBrokerAdded1.SelectedItems.Count = 0 Then
+            MsgBox("Please select one Broker Name")
+            Exit Sub
         End If
-
-        obj = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
-        obj1 = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
-        conn = Datalayer.GetConnection()
-        cmd = New SqlCommand("SP_tblAuthentic_Add_Un", conn)
-        cmd.CommandType = CommandType.StoredProcedure
-        obj = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
-        cmd.Parameters.Add(New SqlParameter("@BrokerName", obj.ID.Trim()))
-        cmd.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+        Dim selectedBroker As ListItem = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
         Try
-            Me.conn.Open()
-            cmd.ExecuteNonQuery()
-            'MsgBox(str)
-            conn.Close()
-        Catch ex As SqlException
-            conn.Close()
+            Using auditConnection As SqlConnection = Datalayer.GetConnection()
+                Using auditCommand As New SqlCommand("SP_tblAuthentic_Add_Un", auditConnection)
+                    auditCommand.CommandType = CommandType.StoredProcedure
+                    auditCommand.Parameters.Add(New SqlParameter("@BrokerName", selectedBroker.ID.Trim()))
+                    auditCommand.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+                    auditConnection.Open()
+                    Datalayer.SetOperationReason(auditConnection, auditReason)
+                    auditCommand.ExecuteNonQuery()
+                End Using
+            End Using
+        Catch ex As Exception
+            If Not Datalayer.TryRecordAuditFailure("SP_tblAuthentic_Add_Un " & NX, auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MsgBox(ex.Message)
-            Exit Sub
-        Catch exp As Exception
-            conn.Close()
-            MsgBox(exp.Message)
-            Exit Sub
         End Try
     End Sub
     Private Sub Delete_Role(ByVal NX As String)
-        Dim obj, obj1 As ListItem
-        Dim str As String = ""
-        If NX = "X" Then
-            If Me.LstBrokerAdded.SelectedItems.Count = 0 Or Me.LstBrokerAdded.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
-        Else
-            If Me.LstBrokerAdded.SelectedItems.Count = 0 Or Me.LstBrokerAdded.SelectedItems.Count = 0 Then
-                MsgBox("Please select one Broker Name ")
-                Exit Sub
-            End If
+        If Me.LstBrokerAdded.SelectedItems.Count = 0 Then
+            MsgBox("Please select one Broker Name")
+            Exit Sub
         End If
-
-        obj = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
-        obj1 = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
-        conn = Datalayer.GetConnection()
-        cmd = New SqlCommand("SP_tblAuthentic_Add", conn)
-        cmd.CommandType = CommandType.StoredProcedure
-        obj = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
-        cmd.Parameters.Add(New SqlParameter("@BrokerName", obj.ID.Trim()))
-        cmd.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+        Dim selectedBroker As ListItem = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
         Try
-            Me.conn.Open()
-            cmd.ExecuteNonQuery()
-            'MsgBox(str)
-            conn.Close()
-        Catch ex As SqlException
-            conn.Close()
+            Using auditConnection As SqlConnection = Datalayer.GetConnection()
+                Using auditCommand As New SqlCommand("SP_tblAuthentic_Add", auditConnection)
+                    auditCommand.CommandType = CommandType.StoredProcedure
+                    auditCommand.Parameters.Add(New SqlParameter("@BrokerName", selectedBroker.ID.Trim()))
+                    auditCommand.Parameters.Add(New SqlParameter("@nx", SqlDbType.Char, 2)).Value = NX
+                    auditConnection.Open()
+                    Datalayer.SetOperationReason(auditConnection, auditReason)
+                    auditCommand.ExecuteNonQuery()
+                End Using
+            End Using
+        Catch ex As Exception
+            If Not Datalayer.TryRecordAuditFailure("SP_tblAuthentic_Add " & NX, auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MsgBox(ex.Message)
-            Exit Sub
-        Catch exp As Exception
-            conn.Close()
-            MsgBox(exp.Message)
-            Exit Sub
         End Try
     End Sub
 
