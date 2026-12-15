@@ -110,7 +110,7 @@ BEGIN TRY
     (
         SELECT 1 FROM #RepairTargets
         WHERE DateCode IN (N'2435',N'2549') AND
-              ((DateCode=N'2435' AND ShelfLife<>720) OR (DateCode=N'2549' AND ShelfLife<>360))
+              ((DateCode=N'2435' AND ISNULL(ShelfLife,-1)<>720) OR (DateCode=N'2549' AND ISNULL(ShelfLife,-1)<>360))
     )
         THROW 51045, N'ShelfLife hiện tại trên WI không khớp giá trị đã xác minh. Đã rollback.',1;
 
