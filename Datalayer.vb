@@ -63,6 +63,9 @@ Public Class Datalayer
         Dim actor As String = If(String.IsNullOrWhiteSpace(LoginName),
                                  Environment.UserName,
                                  LoginName.Trim())
+        Dim moduleName As String = "ComponentID WinForms"
+        Dim activeForm As System.Windows.Forms.Form = System.Windows.Forms.Form.ActiveForm
+        If activeForm IsNot Nothing Then moduleName = activeForm.Name
 
         Using cmd As New SqlCommand("
 EXEC sys.sp_set_session_context @key=N'ComponentID.Actor', @value=@Actor;
@@ -72,7 +75,7 @@ EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@Corre
             cmd.CommandType = CommandType.Text
             cmd.CommandTimeout = 15
             cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor
-            cmd.Parameters.Add("@ModuleName", SqlDbType.NVarChar, 128).Value = "ComponentID WinForms"
+            cmd.Parameters.Add("@ModuleName", SqlDbType.NVarChar, 128).Value = moduleName
             cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value =
                 "Legacy UI operation; inspect before/after snapshots for exact field changes."
             cmd.Parameters.Add("@CorrelationId", SqlDbType.NVarChar, 36).Value = Guid.NewGuid().ToString("D")
