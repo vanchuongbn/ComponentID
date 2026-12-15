@@ -35,21 +35,22 @@ Public Class frm_CheckCurrent_MRB
                 and a.UGPN = @UGPN
                 and b.ComponentID = @ComponentID"
         End If
-        Dim conn As Datalayer.GetConnection()
-        conn.Open()
         Try
-            Dim cmd As New SqlCommand(str_Query, conn)
-            cmd.Parameters.Add("@UGPN", SqlDbType.NVarChar).Value = txt_ugpn.Text.Trim().ToString()
-            cmd.Parameters.Add("@ComponentID", SqlDbType.NVarChar).Value = txt_ComponentID.Text.Trim().ToString()
-            Dim dt As New DataTable()
-            Dim adap As New SqlDataAdapter(cmd)
-            adap.Fill(dt)
-            DataGridView1.DataSource = dt
-            lbl_Total.Text = dt.Rows.Count.ToString()
+            Using conn As SqlConnection = Datalayer.GetConnection()
+                conn.Open()
+                Using cmd As New SqlCommand(str_Query, conn)
+                    cmd.Parameters.Add("@UGPN", SqlDbType.NVarChar).Value = txt_ugpn.Text.Trim()
+                    cmd.Parameters.Add("@ComponentID", SqlDbType.NVarChar).Value = txt_ComponentID.Text.Trim()
+                    Using adap As New SqlDataAdapter(cmd)
+                        Dim dt As New DataTable()
+                        adap.Fill(dt)
+                        DataGridView1.DataSource = dt
+                        lbl_Total.Text = dt.Rows.Count.ToString()
+                    End Using
+                End Using
+            End Using
         Catch ex As Exception
             MessageBox.Show(ex.ToString())
-        Finally
-
         End Try
 
     End Sub
