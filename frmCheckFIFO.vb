@@ -452,7 +452,7 @@ Public Class frmCheckFIFO
         searchFIFO(txtComponentID.Text.Trim(), txtUGPN_.Text.Trim(), fromDate, toDate)
         'searchFIFO(txtComponentID.Text.Trim, txtUGPN_.Text.Trim)
     End Sub
-    Public Function UpdateStorageLoc(componentId As String, ugpn As String, storageLoc As String, userName As String) As Integer
+    Public Function UpdateStorageLoc(componentId As String, ugpn As String, storageLoc As String, userName As String, Optional auditReason As String = Nothing) As Integer
         Dim ToDbNull As Func(Of String, Object) =
         Function(s As String) If(String.IsNullOrWhiteSpace(s), DBNull.Value, CType(s.Trim(), Object))
 
@@ -470,9 +470,10 @@ Public Class frmCheckFIFO
 
                 ' optional
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 200).Value =
-                CType("Update StorageLoc by user action", Object)
+                CType(auditReason, Object)
 
                 cn.Open()
+                Datalayer.SetOperationReason(cn, auditReason)
                 Dim obj As Object = cmd.ExecuteScalar()
                 Return If(obj Is Nothing OrElse obj Is DBNull.Value, 0, Convert.ToInt32(obj))
             End Using
@@ -494,7 +495,15 @@ Public Class frmCheckFIFO
             Dim loc As String = txtLoc.Text
             Dim user As String = Datalayer.LoginName
 
-            Dim n As Integer = UpdateStorageLoc(compId, ugpn, loc, user)
+            Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+            If auditReason.Length = 0 OrElse auditReason.Length > 200 Then Return
+            Dim n As Integer
+            Try
+                n = UpdateStorageLoc(compId, ugpn, loc, user, auditReason)
+            Catch ex As Exception
+                If Not Datalayer.TryRecordAuditFailure("Update StorageLoc", auditReason, ex) Then MessageBox.Show("Failure audit could not be saved.")
+                Throw
+            End Try
             MessageBox.Show($"Updated: {n} row(s).", "UPDATE", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
         Catch ex As Exception
@@ -688,6 +697,8 @@ Public Class frmCheckFIFO
         End If
 
         ' ===== 3) Gọi SP và lấy RowsUpdated =====
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 200 Then Return
         Dim rowsUpdated As Integer = 0
         Dim rowsSkippedCustomerHistory As Integer = 0
 
@@ -712,9 +723,10 @@ Public Class frmCheckFIFO
                 cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 50).Value = updateBy
 
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 200).Value =
-                "Recalculate DateExpire by manual request"
+                auditReason
 
                 cn.Open()
+                Datalayer.SetOperationReason(cn, auditReason)
 
                 ' SP trả về số dòng cập nhật và số dòng được bảo vệ bởi lịch sử khách hàng.
                 Using rd As SqlDataReader = cmd.ExecuteReader()
