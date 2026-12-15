@@ -119,35 +119,20 @@ Public Class frmDeleteWO_ComponentTriniti
 
 
                     Try
-                        'Insert into history component wo
-                        connection = Datalayer.GetConnection()
-                        cmd = New SqlCommand("p_InsertHistory_Comp_WO", connection)
-                        cmd.CommandType = System.Data.CommandType.StoredProcedure
-                        connection.Open()
-                        cmd.Parameters.Add(New SqlParameter("@WOComPID", [WOComPID]))
-                        cmd.Parameters.Add(New SqlParameter("@WO", [WO]))
-                        cmd.Parameters.Add(New SqlParameter("@ComponentID", [ComponentID]))
-                        cmd.Parameters.Add(New SqlParameter("@Qty", [Qty]))
-                        cmd.Parameters.Add(New SqlParameter("@Date", Convert.ToDateTime([Date])))
-                        cmd.Parameters.Add(New SqlParameter("@Optr", [Optr]))
-                        cmd.Parameters.Add(New SqlParameter("@EnableBOMCheck", [EnableBOMCheck]))
-                        cmd.Parameters.Add(New SqlParameter("@Users", [Users]))
-                        cmd.ExecuteNonQuery()
-                        connection.Dispose()
-                        connection.Close()
-                        hienthi()
+                        ' History and delete execute atomically in dbo.p_DeleteComponentIDWO_TRINITY.
+                        Using cn As SqlConnection = Datalayer.GetConnection()
+                            Using cmd As New SqlCommand("dbo.p_DeleteComponentIDWO_TRINITY", cn)
+                                cmd.CommandType = CommandType.StoredProcedure
+                                cmd.Parameters.Add("@ComponentID", SqlDbType.NVarChar, 50).Value = txtComponentID.Text.Trim()
+                                cmd.Parameters.Add("@WO", SqlDbType.NVarChar, 10).Value = txtWO.Text.Trim()
+                                cmd.Parameters.Add("@WOComPID", SqlDbType.Int).Value = Convert.ToInt32(controlID.Text.Trim())
+                                cmd.Parameters.Add("@Users", SqlDbType.NVarChar, 50).Value = Datalayer.LoginName.Trim()
+                                cn.Open()
+                                cmd.ExecuteNonQuery()
+                            End Using
+                        End Using
 
-                        'Delete from  tblcomponent wo
-                        connection = Datalayer.GetConnection()
-                        cmd = New SqlCommand("p_DeleteComponentIDWO_TRINITY", connection)
-                        cmd.CommandType = System.Data.CommandType.StoredProcedure
-                        connection.Open()
-                        cmd.Parameters.Add(New SqlParameter("@ComponentID", txtComponentID.Text.ToString().Trim()))
-                        cmd.Parameters.Add(New SqlParameter("@WO", txtWO.Text.ToString().Trim()))
-                        cmd.Parameters.Add(New SqlParameter("@WOComPID", controlID.Text.ToString().Trim()))
-                        cmd.ExecuteNonQuery()
-                        connection.Dispose()
-                        connection.Close()
+                        hienthi()
                         Me.ShowComponentID()
                     Catch ex As Exception
                         MessageBox.Show(ex.Message)
