@@ -32,9 +32,12 @@ Public Class frmBrokerMaster
             Return
         Else
 
+            Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+            If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+            Dim changeConfirmed As Boolean = False
             Try
-                connection = Datalayer.GetConnection()
-                cmd = New SqlCommand("p_insert_broker", connection)
+                Using connection As SqlConnection = Datalayer.GetConnection()
+                Using cmd As New SqlCommand("p_insert_broker", connection)
                 cmd.CommandType = System.Data.CommandType.StoredProcedure
                 connection.Open()
                 cmd.Parameters.Add(New SqlParameter("@SupplierName", txtSupplierName.Text.ToString().Trim()))
@@ -47,13 +50,18 @@ Public Class frmBrokerMaster
                     status = False
                     cmd.Parameters.Add(New SqlParameter("@Status", status))
                 End If
+                Datalayer.SetOperationReason(connection, auditReason)
                 cmd.ExecuteNonQuery()
-                connection.Dispose()
-                connection.Close()
+                changeConfirmed = True
+                End Using
+                End Using
                 Me.hienthi()
                 Me.clear()
                 txtSupplierName.Focus()
             Catch ex As Exception
+                If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("p_insert_broker", auditReason, ex) Then
+                    MessageBox.Show("Failure audit could not be saved.")
+                End If
                 MessageBox.Show(ex.Message)
             End Try
         End If
@@ -67,10 +75,13 @@ Public Class frmBrokerMaster
     End Sub
 
     Private Sub btnUpdate_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnUpdate.Click
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim changeConfirmed As Boolean = False
         Try
             If txtSupplierName.Text.Trim() = String.Empty Then Throw New NotEnoughInfoException()
-            connection = Datalayer.GetConnection()
-            cmd = New SqlCommand("p_update_broker", connection)
+            Using connection As SqlConnection = Datalayer.GetConnection()
+            Using cmd As New SqlCommand("p_update_broker", connection)
             cmd.CommandType = System.Data.CommandType.StoredProcedure
             connection.Open()
             cmd.Parameters.Add(New SqlParameter("@SupplierName", txtSupplierName.Text.ToString().Trim()))
@@ -83,28 +94,41 @@ Public Class frmBrokerMaster
                 status = False
                 cmd.Parameters.Add(New SqlParameter("@Status", status))
             End If
+            Datalayer.SetOperationReason(connection, auditReason)
             cmd.ExecuteNonQuery()
-            connection.Close()
-            connection.Dispose()
+            changeConfirmed = True
+            End Using
+            End Using
             Me.hienthi()
         Catch ex As Exception
+            If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("p_update_broker", auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MessageBox.Show(ex.Message)
         End Try
     End Sub
 
     Private Sub btnDelete_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnDelete.Click
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim changeConfirmed As Boolean = False
         Try
             If txtSupplierName.Text.Trim() = String.Empty Then Throw New NotEnoughInfoException()
-            connection = Datalayer.GetConnection()
-            cmd = New SqlCommand("p_delete_broker", connection)
+            Using connection As SqlConnection = Datalayer.GetConnection()
+            Using cmd As New SqlCommand("p_delete_broker", connection)
             cmd.CommandType = System.Data.CommandType.StoredProcedure
             connection.Open()
             cmd.Parameters.Add(New SqlParameter("@ID", lblID.Text.ToString().Trim()))
+            Datalayer.SetOperationReason(connection, auditReason)
             cmd.ExecuteNonQuery()
-            connection.Close()
-            connection.Dispose()
+            changeConfirmed = True
+            End Using
+            End Using
             Me.hienthi()
         Catch ex As Exception
+            If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("p_delete_broker", auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MessageBox.Show(ex.Message)
         End Try
     End Sub
