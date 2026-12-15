@@ -521,6 +521,7 @@ Public Class frm_Component_CheckPrinted_History
         "Thao tác này sẽ:" & Environment.NewLine &
         "- Tính lại Ex_DateCode / DateExpire" & Environment.NewLine &
         "- Ghi LOG lịch sử" & Environment.NewLine &
+        "- Bỏ qua các linh kiện có lịch sử yêu cầu khách hàng" & Environment.NewLine &
         "- Có transaction (có thể rollback nếu lỗi)" & Environment.NewLine & Environment.NewLine &
         $"ComponentID: {If(comp, "(Không nhập)")}" & Environment.NewLine &
         $"UGPN: {If(u, "(Không nhập)")}" & Environment.NewLine & Environment.NewLine &
@@ -535,6 +536,7 @@ Public Class frm_Component_CheckPrinted_History
 
         ' ===== 3) Gọi SP và lấy RowsUpdated =====
         Dim rowsUpdated As Integer = 0
+        Dim rowsSkippedCustomerHistory As Integer = 0
 
         Try
             Using cn As SqlConnection = Datalayer.GetConnection(),
@@ -561,15 +563,19 @@ Public Class frm_Component_CheckPrinted_History
 
                 cn.Open()
 
-                ' SP có SELECT RowsUpdated cuối cùng -> dùng ExecuteScalar để lấy đúng số dòng update
-                Dim obj As Object = cmd.ExecuteScalar()
+                ' SP trả về số dòng cập nhật và số dòng được bảo vệ bởi lịch sử khách hàng.
+                Using rd As SqlDataReader = cmd.ExecuteReader()
+                    If rd.Read() Then
+                        rowsUpdated = Convert.ToInt32(rd("RowsUpdated"))
+                        rowsSkippedCustomerHistory = Convert.ToInt32(rd("RowsSkippedCustomerHistory"))
+                    End If
+                End Using
                 cn.Close()
-
-                rowsUpdated = If(obj Is Nothing OrElse obj Is DBNull.Value, 0, Convert.ToInt32(obj))
             End Using
 
             MessageBox.Show("Cập nhật DateExpire hoàn tất." & Environment.NewLine &
-                        $"Số dòng cập nhật: {rowsUpdated}",
+                        $"Số dòng cập nhật: {rowsUpdated}" & Environment.NewLine &
+                        $"Bỏ qua do có lịch sử khách hàng: {rowsSkippedCustomerHistory}",
                         "Success",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information)
