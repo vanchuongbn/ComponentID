@@ -2,8 +2,8 @@
     CONTROLLED DATA REPAIR
     Preconditions:
       1) Apply 20261215_ComponentID_DateExpire_Hardening.sql first.
-      2) Run the read-only Preview script and confirm exactly 31 / 51 / 18 rows.
-      3) This script only changes the 100 explicitly identified active-stock rows
+      2) Run the read-only Preview script and confirm exactly 51 / 18 rows.
+      3) This script only changes the 69 explicitly identified active-stock rows
          whose current date pair still matches the bad values observed on 2026-12-15.
       4) All changes are written to ComponentID_DateExpire_Log in the same transaction.
 */
@@ -14,7 +14,7 @@ SET XACT_ABORT ON;
 GO
 
 DECLARE @Actor NVARCHAR(100)=LEFT(SUSER_SNAME(),100);
-DECLARE @RowsExpected INT=100;
+DECLARE @RowsExpected INT=69;
 DECLARE @RowsUpdated INT=0;
 
 BEGIN TRY
@@ -32,6 +32,7 @@ BEGIN TRY
         c.Ex_DateCode AS Old_ExDate,
         c.DateExpire AS Old_Expire,
         c.MSL AS Old_MSL,
+        p.ShelfLife,
         CASE
             WHEN c.UGPN=N'PURET-12-0017-00' AND c.DateCode=N'2435'
                 THEN d.ExDate
@@ -50,8 +51,8 @@ BEGIN TRY
         END AS New_Expire,
         CASE
             WHEN c.DateCode=N'2548'
-                THEN N'Restore date values from previously logged customer-approved adjustment; remove later unlogged overwrite.'
-            ELSE N'Restore DateCode ISO-week date and WI ShelfLife after invalid manual date override.'
+                THEN N'Restore ComponentID 20261215 LUC: previously logged customer-request adjustment.'
+            ELSE N'Restore ComponentID 20261215 LUC: ISO-week date and WI ShelfLife.'
         END AS RepairReason
     INTO #RepairTargets
     FROM dbo.ComponentIDController_WH c WITH (UPDLOCK,HOLDLOCK)
@@ -76,9 +77,6 @@ BEGIN TRY
     WHERE ISNULL(c.OriginQty,0)>0
       AND
       (
-        (c.UGPN=N'PURET-12-0017-00' AND c.MfgPN=N'RC0402FR-071KL'
-         AND c.DateCode=N'2435' AND c.Ex_DateCode='20261106' AND c.DateExpire='20261106')
-        OR
         (c.UGPN=N'LUC-P21-KA3100-00' AND c.MfgPN=N'69-11-48667-PAD30G'
          AND c.DateCode=N'2549' AND c.Ex_DateCode='20301208' AND c.DateExpire='20301208')
         OR
@@ -86,11 +84,16 @@ BEGIN TRY
          AND c.DateCode=N'2548' AND c.Ex_DateCode='20301124' AND c.DateExpire='20301124')
       );
 
-    IF (SELECT COUNT(*) FROM #RepairTargets)<>@RowsExpected
-        THROW 51040, N'Số dòng mục tiêu không còn đúng 100. Đã rollback; chạy lại Preview và gửi kết quả để rà soát.',1;
+    IF (SELECT COUNT(*) FROM #RepairTargets)=0 AND EXISTS (SELECT 1 FROM dbo.ComponentID_DateExpire_Log WHERE Reason LIKE N'Restore ComponentID 20261215 LUC%')
+    BEGIN
+        COMMIT TRANSACTION;
+        SELECT 0 AS RowsUpdated;
+        RETURN;
+    END;
 
-    IF (SELECT COUNT(*) FROM #RepairTargets WHERE UGPN=N'PURET-12-0017-00' AND DateCode=N'2435')<>31
-        THROW 51041, N'Nhóm PURET DateCode 2435 không còn đúng 31 dòng. Đã rollback.',1;
+    IF (SELECT COUNT(*) FROM #RepairTargets)<>@RowsExpected
+        THROW 51040, N'Số dòng mục tiêu không còn đúng 69. Đã rollback; chạy lại Preview và gửi kết quả để rà soát.',1;
+
 
     IF (SELECT COUNT(*) FROM #RepairTargets WHERE UGPN=N'LUC-P21-KA3100-00' AND DateCode=N'2549')<>51
         THROW 51042, N'Nhóm LUC DateCode 2549 không còn đúng 51 dòng. Đã rollback.',1;
@@ -150,20 +153,11 @@ BEGIN TRY
 
     SET @RowsUpdated=@@ROWCOUNT;
     IF @RowsUpdated<>@RowsExpected
-        THROW 51047, N'Số dòng UPDATE thực tế khác 100. Đã rollback toàn bộ.',1;
+        THROW 51047, N'Số dòng UPDATE thực tế khác 69. Đã rollback toàn bộ.',1;
 
     COMMIT TRANSACTION;
 
-    SELECT
-        @RowsUpdated AS RowsUpdated,
-        SUM(CONVERT(BIGINT,OriginQty)) AS RepairedQuantity
-    FROM dbo.ComponentIDController_WH
-    WHERE
-        (UGPN=N'PURET-12-0017-00' AND DateCode=N'2435' AND Ex_DateCode='20240826' AND DateExpire='20260816')
-        OR
-        (UGPN=N'LUC-P21-KA3100-00' AND DateCode=N'2549' AND Ex_DateCode='20251201' AND DateExpire='20261126')
-        OR
-        (UGPN=N'LUC-P21-KA3100-00' AND DateCode=N'2548' AND Ex_DateCode='20251124' AND DateExpire='20261119');
+    SELECT @RowsUpdated AS RowsUpdated, SUM(CONVERT(BIGINT,OriginQty)) AS RepairedQuantity FROM #RepairTargets;
 
     SELECT UGPN,DateCode,Ex_DateCode,DateExpire,COUNT(*) AS Records,
            SUM(CONVERT(BIGINT,OriginQty)) AS Quantity
