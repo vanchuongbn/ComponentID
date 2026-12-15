@@ -648,6 +648,14 @@ Public Class frmRePrintNew
     End Sub
 
     Private Sub Save()
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Using scope As IDisposable = Datalayer.BeginAuditOperation(auditReason)
+            SaveCore()
+        End Using
+    End Sub
+
+    Private Sub SaveCore()
         If Validation() <> True Then Exit Sub
         Dim BTFormat As BarTender.Format
         Dim areaValue As String =

@@ -86,7 +86,7 @@ Public Class Datalayer
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.CommandTimeout = 10
                     cmd.Parameters.Add("@ActionName", SqlDbType.NVarChar, 128).Value = actionName
-                    cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = If(reason Is Nothing, CType(DBNull.Value, Object), reason)
+                    cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = If(reason Is Nothing, If(currentAuditReason Is Nothing, CType(DBNull.Value, Object), CType(currentAuditReason, Object)), CType(reason, Object))
                     Dim sqlError As SqlException = TryCast(ex, SqlException)
                     cmd.Parameters.Add("@ErrorNumber", SqlDbType.Int).Value = If(sqlError Is Nothing, CType(DBNull.Value, Object), CType(sqlError.Number, Object))
                     cn.Open()

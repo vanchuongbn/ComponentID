@@ -566,6 +566,14 @@ Public Class frmUpdate
 
 
     Private Sub Save()
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Using scope As IDisposable = Datalayer.BeginAuditOperation(auditReason)
+            SaveCore()
+        End Using
+    End Sub
+
+    Private Sub SaveCore()
         If Not Validation() Then Exit Sub
 
         Dim numLabels As Integer = CInt(nudCopiesOfLabel.Value)
@@ -650,6 +658,7 @@ Public Class frmUpdate
                         cmd.ExecuteNonQuery()
                     End Using
                 Catch ex As Exception
+                    If Not Datalayer.TryRecordAuditFailure("frmUpdate operation error (may be partial)", Nothing, ex) Then MessageBox.Show("Failure audit could not be saved.")
                     MessageBox.Show(ex.Message)
                 End Try
             End If
@@ -788,6 +797,7 @@ Public Class frmUpdate
             CleanUp()
 
         Catch ex As Exception
+            If Not Datalayer.TryRecordAuditFailure("frmUpdate operation error (may be partial)", Nothing, ex) Then MessageBox.Show("Failure audit could not be saved.")
             MessageBox.Show(ex.Message)
         Finally
             ' Safety cleanup
