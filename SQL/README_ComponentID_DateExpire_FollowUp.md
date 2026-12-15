@@ -73,7 +73,7 @@ A separate migration, `SQL/20261215_ComponentID_Global_DataChange_Audit.sql`, ad
 - WO_ComponentID
 - tblComponentID_Reduce
 - tblBroker / tblAuthentic / tblUnAuthentic
-- Existing DateExpire, StorageLoc, Location Transfer, Delete and MRB history tables (UPDATE/DELETE tamper visibility)
+- The UHAN week-53 mapping configuration, plus existing DateExpire, StorageLoc, Location Transfer, Delete and MRB history tables (UPDATE/DELETE tamper visibility)
 
 Each DML statement writes one audit event with:
 - Operation (U or D), table, UTC timestamp and affected row count.
