@@ -127,7 +127,7 @@ Public Class frmDeleteWO_ComponentTriniti
                     Try
                         ' History and delete execute atomically in dbo.p_DeleteComponentIDWO_TRINITY.
                         Using cn As SqlConnection = Datalayer.GetConnection()
-                            Using cmd As New SqlCommand("dbo.p_DeleteComponentIDWO_TRINITY", cn)
+                            Using cmd As New SqlCommand("dbo.p_DeleteComponentIDWO_TRINITY_V2", cn)
                                 cmd.CommandType = CommandType.StoredProcedure
                                 cmd.Parameters.Add("@ComponentID", SqlDbType.NVarChar, 50).Value = txtComponentID.Text.Trim()
                                 cmd.Parameters.Add("@WO", SqlDbType.NVarChar, 10).Value = txtWO.Text.Trim()
