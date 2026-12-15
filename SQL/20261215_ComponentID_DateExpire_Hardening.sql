@@ -968,11 +968,11 @@ BEGIN
         IF @SnEnd > 65535
             RAISERROR (N'ConponentID is over maxmiun range for this week', 16, 1);
 
-        /* 2) DateCode is parsed by the shared ISO-week parser. Invalid values are rejected. */
+        /* 2) DateCode is parsed by the shared ISO + UHAN week-53 hybrid parser. Invalid values are rejected. */
         SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
 
         IF @EX_datecode IS NULL
-            THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO week hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
+            THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO + ngoại lệ tuần 53 UHAN hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
 
         /* 3) Lấy ESDS/None_InSpection/msllevel/shelflife 1 lần */
         SELECT TOP (1)
@@ -1690,7 +1690,7 @@ BEGIN
             RAISERROR (N'ConponentID is over maxmiun range for this week', 16, 1);
         END
 
-        /* 2) Use the shared ISO-week parser; reject invalid DateCode rather than substituting today. */
+        /* 2) Use the shared ISO + UHAN week-53 hybrid parser; reject invalid DateCode rather than substituting today. */
         SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
         IF @EX_datecode IS NULL
             THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO week hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
@@ -1989,7 +1989,7 @@ BEGIN
         IF @SnEnd > 65535
             RAISERROR (N'ComponentID is over maximum range for this week', 16, 1);
 
-        /* 2) DateCode is parsed by the shared ISO-week parser. Invalid values are rejected. */
+        /* 2) DateCode is parsed by the shared ISO + UHAN week-53 hybrid parser. Invalid values are rejected. */
         SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
 
         IF @EX_datecode IS NULL
