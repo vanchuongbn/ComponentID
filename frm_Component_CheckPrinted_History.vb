@@ -383,7 +383,7 @@ Public Class frm_Component_CheckPrinted_History
     Private Sub LoadDetailByDateCode(ByVal componentID As String, ByVal ugpn As String, ByVal dateCode As String)
         Dim dt As New DataTable()
 
-        Using cn As SqlConnection = Datalayer.GetConnection,
+        Using cn As SqlConnection = Datalayer.GetConnection(),
           cmd As New SqlCommand("p_CheckFIFO_ByDateCode_Detail", cn)
 
             cmd.CommandType = CommandType.StoredProcedure
