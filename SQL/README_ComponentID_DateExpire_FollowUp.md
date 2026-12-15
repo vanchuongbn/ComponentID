@@ -36,7 +36,7 @@ The Hybrid migration changes SQL definitions and creates/seeds the exception con
 - 88,616 active stock rows were checked.
 - 60,701 valid ISO YYWW rows have Ex_DateCode exactly 7 days after ISO week Monday and had no DateExpire audit record before the controlled repair.
 - 10 rows differ by 6 days; 36 rows have other offsets and remain in manual-review scope.
-- 48 active rows use week-53 DateCodes. They are now resolved by exact MfgPN mappings or the deterministic UHAN fallback; existing stock dates are not automatically changed by the Hybrid migration.
+- 48 active rows use week-53 DateCodes. After the Hybrid migration runs, they will resolve by exact MfgPN mappings or the deterministic UHAN fallback; existing stock dates are not automatically changed by the migration.
 - Of the 60,701 +7-day rows, 54,402 met the conservative repair criteria; 6,299 rows with update stamps were excluded.
 - The candidate set contained 181,737,656 units of active inventory. Both date fields were shifted together by 7 days to preserve the existing shelf-life interval.
 - WI.dbo.TblPNDetail has 19,507 rows / 19,396 distinct PN pairs and no pre-existing index matching the latest-row lookup.
