@@ -807,7 +807,7 @@ Public Class frmRePrintNew
 
                             ' Increase parent (giữ nguyên nguyên lý)
                             Try
-                                Using cn As Datalayer.GetConnection()
+                                Using cn As SqlConnection = Datalayer.GetConnection()
                                     Using cmd As New SqlCommand("p_Select_ControlID", cn)
                                         cmd.CommandType = CommandType.StoredProcedure
                                         cmd.CommandTimeout = 60
@@ -1154,7 +1154,7 @@ Public Class frmRePrintNew
 
     '                        ' Increase parent: giữ nguyên p_Select_ControlID + Update_Qty_reduce_new
     '                        Try
-    '                            Using cn As Datalayer.GetConnection()
+    '                            Using cn As SqlConnection = Datalayer.GetConnection()
     '                                Using cmd As New SqlCommand("p_Select_ControlID", cn)
     '                                    cmd.CommandType = CommandType.StoredProcedure
     '                                    cmd.CommandTimeout = 60
