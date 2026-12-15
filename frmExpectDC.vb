@@ -180,12 +180,38 @@ Public Class frmExpectDC
             Exit Sub
         End If
 
+        ' Refresh source rows before determining whether the UGPN/DateCode maps to one MfgPN.
+        hienthi_byDC_UGPN()
+        Dim dtSource As DataTable = TryCast(DGV.DataSource, DataTable)
+        If dtSource Is Nothing OrElse dtSource.Rows.Count = 0 OrElse Not dtSource.Columns.Contains("MfgPN") Then
+            MessageBox.Show("Không tìm thấy dữ liệu MfgPN để xác định phạm vi cập nhật.")
+            Exit Sub
+        End If
+
+        Dim mfgPns As New System.Collections.Generic.HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each row As DataRow In dtSource.Rows
+            Dim pn As String = Convert.ToString(row("MfgPN")).Trim()
+            If pn <> String.Empty Then mfgPns.Add(pn)
+        Next
+        If mfgPns.Count <> 1 Then
+            MessageBox.Show("UGPN/DateCode có nhiều MfgPN hoặc thiếu MfgPN. Không cho phép cập nhật hàng loạt vì có thể tác động nhầm linh kiện.",
+                            "Ambiguous MfgPN", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Exit Sub
+        End If
+
+        Dim selectedMfgPN As String = Nothing
+        For Each pn As String In mfgPns
+            selectedMfgPN = pn
+            Exit For
+        Next
+
         Dim reason As String = PromptDateChangeReason("Enter the customer approval / business reason for this bulk date override:")
         If reason Is Nothing Then Exit Sub
 
         Dim confirmText As String =
             "You are changing dates for all active stock rows matching:" & Environment.NewLine &
             "UGPN: " & ugpnValue & Environment.NewLine &
+            "MfgPN: " & selectedMfgPN & Environment.NewLine &
             "DateCode: " & dcValue & Environment.NewLine &
             "Ex_DateCode: " & exDate.ToString("yyyy-MM-dd") & Environment.NewLine &
             "DateExpire: " & expireDate.ToString("yyyy-MM-dd") & Environment.NewLine &
@@ -205,6 +231,7 @@ Public Class frmExpectDC
                     cmd.Parameters.Add("@dateEX", SqlDbType.Date).Value = exDate
                     cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 100).Value = Environment.UserName
                     cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason
+                    cmd.Parameters.Add("@MfgPN", SqlDbType.NVarChar, 100).Value = selectedMfgPN
                     cn.Open()
                     Dim result As Object = cmd.ExecuteScalar()
                     Dim rowsUpdated As Integer = If(result Is Nothing OrElse result Is DBNull.Value, 0, Convert.ToInt32(result))
@@ -220,7 +247,7 @@ Public Class frmExpectDC
         End Try
     End Sub
 
-        Private Function PromptDateChangeReason(ByVal prompt As String) As String
+    Private Function PromptDateChangeReason(ByVal prompt As String) As String
         Dim reason As String = Microsoft.VisualBasic.Interaction.InputBox(prompt, "Date change audit").Trim()
         If reason = String.Empty Then
             MessageBox.Show("Reason is required. No update was performed.", "Reason required",
