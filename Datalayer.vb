@@ -38,6 +38,36 @@ Public Class Datalayer
 
     ' All UnigenTrax connections carry the authenticated ComponentID operator context.
     ' SQL DML audit triggers read these values from SESSION_CONTEXT.
+    Public Shared Sub SetOperationReason(cn As SqlConnection, reason As String)
+        If String.IsNullOrWhiteSpace(reason) OrElse reason.Length > 400 Then
+            Throw New ArgumentException("Audit reason must contain 1 to 400 characters.")
+        End If
+        Using cmd As New SqlCommand("EXEC sys.sp_set_session_context @key=N'ComponentID.Reason', @value=@Reason;", cn)
+            cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason.Trim()
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Public Shared Function TryRecordAuditFailure(actionName As String, reason As String, ex As Exception) As Boolean
+        Try
+            Using cn As SqlConnection = GetConnection()
+                Using cmd As New SqlCommand("dbo.p_ComponentID_AuditFailure_Write", cn)
+                    cmd.CommandType = CommandType.StoredProcedure
+                    cmd.CommandTimeout = 10
+                    cmd.Parameters.Add("@ActionName", SqlDbType.NVarChar, 128).Value = actionName
+                    cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = If(reason Is Nothing, CType(DBNull.Value, Object), reason)
+                    Dim sqlError As SqlException = TryCast(ex, SqlException)
+                    cmd.Parameters.Add("@ErrorNumber", SqlDbType.Int).Value = If(sqlError Is Nothing, CType(DBNull.Value, Object), CType(sqlError.Number, Object))
+                    cn.Open()
+                    cmd.ExecuteNonQuery()
+                End Using
+            End Using
+            Return True
+        Catch
+            Return False
+        End Try
+    End Function
+
     Public Shared Function CreateAuditedConnection(ByVal connectionString As String) As SqlConnection
         If String.IsNullOrWhiteSpace(connectionString) Then
             Throw New ArgumentException("Connection string không được để trống.", NameOf(connectionString))
