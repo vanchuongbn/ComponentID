@@ -12,44 +12,99 @@ GO
 SET QUOTED_IDENTIFIER ON;
 GO
 
+IF OBJECT_ID(N'dbo.ComponentID_DateCode_Week53_UHAN',N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ComponentID_DateCode_Week53_UHAN
+    (
+        DateCode CHAR(4) NOT NULL,
+        MfgPN NVARCHAR(150) NOT NULL,
+        Ex_DateCode DATE NOT NULL,
+        RuleSource NVARCHAR(250) NOT NULL,
+        IsActive BIT NOT NULL CONSTRAINT DF_ComponentID_Week53_IsActive DEFAULT (1),
+        CreatedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_ComponentID_Week53_CreatedBy DEFAULT (SUSER_SNAME()),
+        CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_ComponentID_Week53_CreatedAt DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_ComponentID_DateCode_Week53_UHAN PRIMARY KEY CLUSTERED(DateCode,MfgPN),
+        CONSTRAINT CK_ComponentID_DateCode_Week53_UHAN CHECK(DateCode LIKE '[0-9][0-9]53' AND LEN(LTRIM(RTRIM(MfgPN)))>0)
+    );
+END;
+GO
+
+/* Exact mappings observed in active UHAN stock on 2026-12-15.
+   They preserve existing part-specific values; no inventory row is changed. */
+INSERT dbo.ComponentID_DateCode_Week53_UHAN(DateCode,MfgPN,Ex_DateCode,RuleSource)
+SELECT v.DateCode,v.MfgPN,v.Ex_DateCode,
+       N'Observed active UHAN stock baseline 2026-12-15; preserve part-specific mapping'
+FROM
+(
+    VALUES
+      ('2153',N'17-0123-01',CONVERT(DATE,'20220103',112)),
+      ('2253',N'EN6337QI',CONVERT(DATE,'20230102',112)),
+      ('2453',N'141-002694',CONVERT(DATE,'20241230',112)),
+      ('2453',N'5W1.2511B-13100.102',CONVERT(DATE,'20250106',112)),
+      ('2553',N'12105C106K4Z2A',CONVERT(DATE,'20260105',112)),
+      ('2553',N'1WF03-325006-00001',CONVERT(DATE,'20260105',112)),
+      ('2553',N'ERJ-2RKF3601X',CONVERT(DATE,'20260105',112)),
+      ('2553',N'ERJ-2RKF6191X',CONVERT(DATE,'20260105',112)),
+      ('2553',N'GRPB021VWVN-RC',CONVERT(DATE,'20260105',112)),
+      ('2553',N'SML-D12U1WT86',CONVERT(DATE,'20260105',112))
+) v(DateCode,MfgPN,Ex_DateCode)
+WHERE NOT EXISTS(SELECT 1 FROM dbo.ComponentID_DateCode_Week53_UHAN x WHERE x.DateCode=v.DateCode AND x.MfgPN=v.MfgPN);
+GO
+
 CREATE OR ALTER FUNCTION dbo.fn_ComponentID_ParseDateCode
 (
-    @DateCode NVARCHAR(80)
+    @DateCode NVARCHAR(80),
+    @MfgPN NVARCHAR(150) = NULL
 )
 RETURNS DATE
 AS
 BEGIN
-    DECLARE @s NVARCHAR(80) = NULLIF(LTRIM(RTRIM(@DateCode)), N'');
+    DECLARE @s NVARCHAR(80)=NULLIF(LTRIM(RTRIM(@DateCode)),N'');
     IF @s IS NULL RETURN NULL;
 
-    -- YYWW: ISO week, Monday-based; YY is interpreted as 20YY (same policy as current insert procedures).
-    IF LEN(@s) = 4 AND @s NOT LIKE N'%[^0-9]%'
+    /* ISO 8601 is the default for YYWW weeks 01-52 and ISO-valid week 53. */
+    IF LEN(@s)=4 AND @s NOT LIKE N'%[^0-9]%'
     BEGIN
-        DECLARE @YY INT = TRY_CONVERT(INT, SUBSTRING(@s, 1, 2));
-        DECLARE @WW INT = TRY_CONVERT(INT, SUBSTRING(@s, 3, 2));
+        DECLARE @YY INT=TRY_CONVERT(INT,SUBSTRING(@s,1,2));
+        DECLARE @WW INT=TRY_CONVERT(INT,SUBSTRING(@s,3,2));
         IF @YY IS NULL OR @WW IS NULL OR @WW NOT BETWEEN 1 AND 53 RETURN NULL;
 
-        DECLARE @ISOYear INT = 2000 + @YY;
-        DECLARE @Jan4 DATE = DATEFROMPARTS(@ISOYear, 1, 4);
-        -- 1900-01-01 was Monday. This calculation is independent of SET DATEFIRST and language.
-        DECLARE @IsoWeekday INT = (DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), @Jan4) % 7) + 1;
-        DECLARE @Week1Monday DATE = DATEADD(DAY, 1 - @IsoWeekday, @Jan4);
-        DECLARE @Result DATE = DATEADD(DAY, (@WW - 1) * 7, @Week1Monday);
+        DECLARE @WeekYear INT=2000+@YY;
+        DECLARE @Jan4 DATE=DATEFROMPARTS(@WeekYear,1,4);
+        /* 1900-01-01 was Monday: independent of DATEFIRST and language. */
+        DECLARE @IsoWeekday INT=(DATEDIFF(DAY,CONVERT(DATE,'19000101',112),@Jan4)%7)+1;
+        DECLARE @Week1Monday DATE=DATEADD(DAY,1-@IsoWeekday,@Jan4);
+        DECLARE @IsoResult DATE=DATEADD(DAY,(@WW-1)*7,@Week1Monday);
 
-        -- Reject week 53 for ISO years that do not actually contain week 53.
-        IF YEAR(DATEADD(DAY, 3, @Result)) <> @ISOYear OR DATEPART(ISO_WEEK, @Result) <> @WW
-            RETURN NULL;
+        IF @WW<=52 RETURN @IsoResult;
 
-        RETURN @Result;
+        IF YEAR(DATEADD(DAY,3,@IsoResult))=@WeekYear AND DATEPART(ISO_WEEK,@IsoResult)=53
+            RETURN @IsoResult;
+
+        /* Invalid ISO week 53: use an exact UHAN mapping for this MfgPN first. */
+        DECLARE @NormalizedMfgPN NVARCHAR(150)=UPPER(NULLIF(LTRIM(RTRIM(@MfgPN)),N''));
+        DECLARE @UhanOverride DATE=NULL;
+        IF @NormalizedMfgPN IS NOT NULL
+        BEGIN
+            SELECT @UhanOverride=Ex_DateCode
+            FROM dbo.ComponentID_DateCode_Week53_UHAN
+            WHERE DateCode=@s AND MfgPN=@NormalizedMfgPN AND IsActive=1;
+        END;
+        IF @UhanOverride IS NOT NULL RETURN @UhanOverride;
+
+        /* Deterministic UHAN fallback: old DATEADD(WEEK, WW, Jan-01), normalized to Monday. */
+        DECLARE @Jan1 DATE=DATEFROMPARTS(@WeekYear,1,1);
+        DECLARE @UhanAnchor DATE=DATEADD(DAY,@WW*7,@Jan1);
+        DECLARE @UhanWeekday INT=(DATEDIFF(DAY,CONVERT(DATE,'19000101',112),@UhanAnchor)%7)+1;
+        RETURN DATEADD(DAY,1-@UhanWeekday,@UhanAnchor);
     END;
 
-    -- Explicit, language-independent date formats for legacy non-YYWW DateCode values.
     RETURN COALESCE
     (
-        TRY_CONVERT(DATE, @s, 23),  -- yyyy-MM-dd
-        TRY_CONVERT(DATE, @s, 112), -- yyyymmdd
-        TRY_CONVERT(DATE, @s, 101), -- MM/dd/yyyy
-        TRY_CONVERT(DATE, @s, 103)  -- dd/MM/yyyy
+        TRY_CONVERT(DATE,@s,23),
+        TRY_CONVERT(DATE,@s,112),
+        TRY_CONVERT(DATE,@s,101),
+        TRY_CONVERT(DATE,@s,103)
     );
 END;
 GO
@@ -98,7 +153,7 @@ BEGIN
 
         SELECT @RowsSkippedCustomerHistory=COUNT(*) FROM #Target WHERE HasCustomerHistory=1;
 
-        IF EXISTS(SELECT 1 FROM #Target WHERE HasCustomerHistory=0 AND dbo.fn_ComponentID_ParseDateCode(DateCode) IS NULL)
+        IF EXISTS(SELECT 1 FROM #Target WHERE HasCustomerHistory=0 AND dbo.fn_ComponentID_ParseDateCode(DateCode,MfgPN) IS NULL)
             THROW 51005,N'Có DateCode không hợp lệ trong các dòng chưa có lịch sử khách hàng. Không cập nhật dòng nào.',1;
 
         IF EXISTS(SELECT 1 FROM #Target WHERE HasCustomerHistory=0 AND
@@ -128,7 +183,7 @@ BEGIN
                                 THEN 3600 ELSE p.shelflife END,x.EX_datecode) New_Expire
         INTO #CalcExpire
         FROM #Target t
-        CROSS APPLY(SELECT dbo.fn_ComponentID_ParseDateCode(t.DateCode) EX_datecode) x
+        CROSS APPLY(SELECT dbo.fn_ComponentID_ParseDateCode(t.DateCode,t.MfgPN) EX_datecode) x
         LEFT JOIN #WILatest p
           ON p.UGPN=CONVERT(NCHAR(50),LTRIM(RTRIM(t.UGPN)))
          AND p.MfgPN=CONVERT(NCHAR(50),LTRIM(RTRIM(t.MfgPN)))
@@ -418,7 +473,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    DECLARE @ExDate DATE = dbo.fn_ComponentID_ParseDateCode(@DateCode);
+    DECLARE @ExDate DATE = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
     IF @ExDate IS NULL THROW 51030, N'DateCode không hợp lệ; từ chối cập nhật.', 1;
     IF TRY_CONVERT(INT,@ControlID) IS NULL
         THROW 51034, N'ControlID vượt giới hạn kiểu dữ liệu của bảng Audit.', 1;
@@ -466,7 +521,7 @@ ALTER PROCEDURE dbo.Get_date_expire_EXchange
 AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @ExDate DATE=dbo.fn_ComponentID_ParseDateCode(@DateCode);
+    DECLARE @ExDate DATE=dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
     IF @ExDate IS NULL
         THROW 51032, N'DateCode không hợp lệ; không thể tính ngày hiệu lực.', 1;
     DECLARE @ShelfLife INT, @MSLLevel NVARCHAR(50);
@@ -914,7 +969,7 @@ BEGIN
             RAISERROR (N'ConponentID is over maxmiun range for this week', 16, 1);
 
         /* 2) DateCode is parsed by the shared ISO-week parser. Invalid values are rejected. */
-        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode);
+        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
 
         IF @EX_datecode IS NULL
             THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO week hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
@@ -1636,7 +1691,7 @@ BEGIN
         END
 
         /* 2) Use the shared ISO-week parser; reject invalid DateCode rather than substituting today. */
-        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode);
+        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
         IF @EX_datecode IS NULL
             THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO week hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
 
@@ -1935,7 +1990,7 @@ BEGIN
             RAISERROR (N'ComponentID is over maximum range for this week', 16, 1);
 
         /* 2) DateCode is parsed by the shared ISO-week parser. Invalid values are rejected. */
-        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode);
+        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode,@MfgPN);
 
         IF @EX_datecode IS NULL
             THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO week hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
