@@ -62,6 +62,11 @@ IF NOT EXISTS
     INCLUDE(Actor,Operation,RowsAffected);
 GO
 
+/* Prevent ordinary database principals from modifying/deleting the audit ledger.
+   Sysadmin/db_owner administration is still privileged and must be separately controlled. */
+DENY UPDATE, DELETE ON OBJECT::dbo.ComponentID_DataChangeAudit TO public;
+GO
+
 /*
     Central search procedure. BeforeData/AfterData contain complete JSON rowsets,
     so every column value before and after the statement is available for review.
