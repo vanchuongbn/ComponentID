@@ -8,26 +8,34 @@ GO
 DECLARE @DateCodeTests TABLE
 (
     DateCode NVARCHAR(20) NOT NULL,
+    MfgPN NVARCHAR(150) NULL,
     Expected DATE NULL
 );
-INSERT INTO @DateCodeTests(DateCode,Expected)
+INSERT INTO @DateCodeTests(DateCode,MfgPN,Expected)
 VALUES
-    (N'2435',CONVERT(DATE,'20240826',112)),
-    (N'2548',CONVERT(DATE,'20251124',112)),
-    (N'2549',CONVERT(DATE,'20251201',112)),
-    (N'2153',NULL), -- ISO year 2021 has no week 53
-    (N'2500',NULL),
-    (N'2454',NULL);
+    (N'2435',NULL,CONVERT(DATE,'20240826',112)),
+    (N'2548',NULL,CONVERT(DATE,'20251124',112)),
+    (N'2549',NULL,CONVERT(DATE,'20251201',112)),
+    (N'2053',NULL,CONVERT(DATE,'20201228',112)), -- ISO-valid week 53
+    (N'2653',NULL,CONVERT(DATE,'20261228',112)), -- ISO-valid week 53
+    (N'2153',N'17-0123-01',CONVERT(DATE,'20220103',112)), -- UHAN active-stock mapping
+    (N'2253',N'EN6337QI',CONVERT(DATE,'20230102',112)),
+    (N'2453',N'141-002694',CONVERT(DATE,'20241230',112)), -- MfgPN-specific UHAN mapping
+    (N'2453',N'5W1.2511B-13100.102',CONVERT(DATE,'20250106',112)),
+    (N'2553',N'SML-D12U1WT86',CONVERT(DATE,'20260105',112)),
+    (N'2453',N'UNKNOWN-MFG-PN',CONVERT(DATE,'20250106',112)), -- deterministic UHAN fallback
+    (N'2753',N'NEW-MFG-PN',CONVERT(DATE,'20280103',112)), -- future non-ISO week 53 fallback
+    (N'2500',NULL,NULL),
+    (N'2454',NULL,NULL);
 
 SELECT
-    DateCode,
-    Expected,
-    dbo.fn_ComponentID_ParseDateCode(DateCode) AS Actual,
-    CASE WHEN dbo.fn_ComponentID_ParseDateCode(DateCode)=Expected
-              OR (dbo.fn_ComponentID_ParseDateCode(DateCode) IS NULL AND Expected IS NULL)
+    DateCode,MfgPN,Expected,
+    dbo.fn_ComponentID_ParseDateCode(DateCode,MfgPN) AS Actual,
+    CASE WHEN dbo.fn_ComponentID_ParseDateCode(DateCode,MfgPN)=Expected
+              OR (dbo.fn_ComponentID_ParseDateCode(DateCode,MfgPN) IS NULL AND Expected IS NULL)
          THEN N'PASS' ELSE N'FAIL' END AS TestResult
 FROM @DateCodeTests
-ORDER BY DateCode;
+ORDER BY DateCode,MfgPN;
 
 IF EXISTS
 (
@@ -35,11 +43,31 @@ IF EXISTS
     FROM @DateCodeTests
     WHERE NOT
     (
-        dbo.fn_ComponentID_ParseDateCode(DateCode)=Expected
-        OR (dbo.fn_ComponentID_ParseDateCode(DateCode) IS NULL AND Expected IS NULL)
+        dbo.fn_ComponentID_ParseDateCode(DateCode,MfgPN)=Expected
+        OR (dbo.fn_ComponentID_ParseDateCode(DateCode,MfgPN) IS NULL AND Expected IS NULL)
     )
 )
-    THROW 51050, N'fn_ComponentID_ParseDateCode failed one or more tests.', 1;
+    THROW 51050,N'Hybrid fn_ComponentID_ParseDateCode failed one or more tests.',1;
+
+-- Confirm all currently active week-53 stock mappings resolve to their existing Ex_DateCode.
+SELECT
+    c.DateCode,c.MfgPN,c.Ex_DateCode,
+    dbo.fn_ComponentID_ParseDateCode(c.DateCode,c.MfgPN) AS ParsedExDate,
+    COUNT_BIG(*) AS Records,
+    SUM(CONVERT(BIGINT,c.OriginQty)) AS Quantity,
+    CASE WHEN dbo.fn_ComponentID_ParseDateCode(c.DateCode,c.MfgPN)=c.Ex_DateCode
+         THEN N'PASS' ELSE N'REVIEW' END AS MappingResult
+FROM dbo.ComponentIDController_WH c
+WHERE ISNULL(c.OriginQty,0)>0
+  AND LEN(LTRIM(RTRIM(c.DateCode)))=4
+  AND RIGHT(LTRIM(RTRIM(c.DateCode)),2)=N'53'
+GROUP BY c.DateCode,c.MfgPN,c.Ex_DateCode
+ORDER BY c.DateCode,c.MfgPN,c.Ex_DateCode;
+
+-- Mapping table inventory; exact MfgPN overrides take precedence over the deterministic UHAN fallback.
+SELECT DateCode,MfgPN,Ex_DateCode,RuleSource,IsActive,CreatedBy,CreatedAt
+FROM dbo.ComponentID_DateCode_Week53_UHAN
+ORDER BY DateCode,MfgPN;
 
 -- Confirm all active insert/recalculation paths use the shared parser.
 SELECT
