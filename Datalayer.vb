@@ -67,11 +67,14 @@ Public Class Datalayer
         Dim activeForm As System.Windows.Forms.Form = System.Windows.Forms.Form.ActiveForm
         If activeForm IsNot Nothing Then moduleName = activeForm.Name
 
-        Using cmd As New SqlCommand("
-EXEC sys.sp_set_session_context @key=N'ComponentID.Actor', @value=@Actor;
-EXEC sys.sp_set_session_context @key=N'ComponentID.Module', @value=@ModuleName;
-EXEC sys.sp_set_session_context @key=N'ComponentID.Reason', @value=@Reason;
-EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@CorrelationId;", cn)
+        Dim contextSql As String = String.Join(Environment.NewLine, New String() {
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.Actor', @value=@Actor;",
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.Module', @value=@ModuleName;",
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.Reason', @value=@Reason;",
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@CorrelationId;"
+        })
+
+        Using cmd As New SqlCommand(contextSql, cn)
             cmd.CommandType = CommandType.Text
             cmd.CommandTimeout = 15
             cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor
