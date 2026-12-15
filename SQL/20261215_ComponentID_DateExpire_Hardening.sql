@@ -425,6 +425,8 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @ExDate DATE = dbo.fn_ComponentID_ParseDateCode(@DateCode);
     IF @ExDate IS NULL THROW 51030, N'DateCode không hợp lệ; từ chối cập nhật.', 1;
+    IF TRY_CONVERT(INT,@ControlID) IS NULL
+        THROW 51034, N'ControlID vượt giới hạn kiểu dữ liệu của bảng Audit.', 1;
     DECLARE @ShelfLife INT, @MSLLevel NVARCHAR(50);
     SELECT TOP (1)
         @ShelfLife=TRY_CONVERT(INT,shelflife),
