@@ -845,7 +845,7 @@ GO
 --------------------------Jerry modify 19/1/2026--------------------------
 
 
-CREATE PROC [dbo].[p_InsertNewComponent1]
+ALTER PROC [dbo].[p_InsertNewComponent1]
     @NoOfPackages      int,
     @QtyPerPackage     int,
     @PO                nvarchar(20),
@@ -1271,7 +1271,7 @@ GO
 
 ---------------------Jerry Modify 19/1/2026------------------------------
 
-CREATE PROC [dbo].[p_InsertNewComponent2]
+ALTER PROC [dbo].[p_InsertNewComponent2]
     @NoOfPackages       int,
     @QtyPerPackage      int,
     @PO                 nvarchar(20),
