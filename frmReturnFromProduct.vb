@@ -1386,7 +1386,7 @@ Public Class frmReturnFromProduct
             '========================
             ' 1) Insert log print vào DB (đúng dữ liệu: dùng .Text, không dùng .ToString)
             '========================
-            Using cn As Datalayer.GetConnection()
+            Using cn As SqlConnection = Datalayer.GetConnection()
                 Using cmd As New SqlCommand("p_InsertPrint_MSL_Remaintime", cn)
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.CommandTimeout = 60
