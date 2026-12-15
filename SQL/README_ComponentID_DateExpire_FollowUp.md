@@ -66,7 +66,7 @@ The controlled ISO offset repair script is separate from Hybrid parser deploymen
 
 ## Global data-change audit (UPDATE / DELETE)
 
-A separate migration, `SQL/20261215_ComponentID_Global_DataChange_Audit.sql`, adds a central audit ledger and AFTER UPDATE/DELETE triggers for the ComponentID-owned tables:
+A separate migration, `SQL/20261215_ComponentID_Global_DataChange_Audit.sql`, adds a central audit ledger and AFTER UPDATE/DELETE triggers. Verify deployment with `SQL/20261215_ComponentID_Global_DataChange_Audit_Validation.sql` (read-only). for the ComponentID-owned tables:
 
 - ComponentIDController_WH / ComponentID_tbl_WH
 - ComponentIDController / ComponentID_tbl (legacy/BK)
