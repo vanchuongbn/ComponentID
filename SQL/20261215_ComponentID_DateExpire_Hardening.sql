@@ -56,137 +56,132 @@ GO
 
 ALTER PROCEDURE dbo.p_Recalc_DateExpire_WH
     @ComponentID NVARCHAR(50) = NULL,
-    @UGPN        NVARCHAR(40) = NULL,
-    @UpdateBy    NVARCHAR(50),
-    @Reason      NVARCHAR(200) = NULL
+    @UGPN NVARCHAR(40) = NULL,
+    @UpdateBy NVARCHAR(50),
+    @Reason NVARCHAR(200) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+    SET @ComponentID=NULLIF(LTRIM(RTRIM(@ComponentID)),N'');
+    SET @UGPN=NULLIF(LTRIM(RTRIM(@UGPN)),N'');
+    IF @ComponentID IS NULL AND @UGPN IS NULL THROW 51002,N'Phải nhập ComponentID hoặc UGPN.',1;
+    IF NULLIF(LTRIM(RTRIM(@UpdateBy)),N'') IS NULL THROW 51003,N'UpdateBy không được để trống.',1;
 
-    SET @ComponentID = NULLIF(LTRIM(RTRIM(@ComponentID)), N'');
-    SET @UGPN = NULLIF(LTRIM(RTRIM(@UGPN)), N'');
-
-    IF @ComponentID IS NULL AND @UGPN IS NULL
-        THROW 51002, N'Phải nhập ComponentID hoặc UGPN.', 1;
-
-    IF NULLIF(LTRIM(RTRIM(@UpdateBy)), N'') IS NULL
-        THROW 51003, N'UpdateBy không được để trống.', 1;
-
-    DECLARE @Actor NVARCHAR(100) = LEFT(LTRIM(RTRIM(@UpdateBy)), 100);
-    DECLARE @AuditReason NVARCHAR(400) = LEFT(COALESCE(NULLIF(LTRIM(RTRIM(@Reason)), N''), N'Recalculate DateExpire'), 400);
+    DECLARE @Actor NVARCHAR(100)=LEFT(LTRIM(RTRIM(@UpdateBy)),100);
+    DECLARE @AuditReason NVARCHAR(400)=LEFT(COALESCE(NULLIF(LTRIM(RTRIM(@Reason)),N''),N'Recalculate DateExpire'),400);
+    DECLARE @RowsSkippedCustomerHistory INT=0,@RowsUpdated INT=0,@RowsAudited INT=0;
 
     BEGIN TRY
-        BEGIN TRANSACTION;
-
         IF OBJECT_ID('tempdb..#Target') IS NOT NULL DROP TABLE #Target;
+        IF OBJECT_ID('tempdb..#Pairs') IS NOT NULL DROP TABLE #Pairs;
+        IF OBJECT_ID('tempdb..#WILatest') IS NOT NULL DROP TABLE #WILatest;
         IF OBJECT_ID('tempdb..#CalcExpire') IS NOT NULL DROP TABLE #CalcExpire;
 
-        SELECT
-            c.ControlID,
-            w.ComponentID,
-            c.UGPN,
-            c.MfgPN,
-            c.DateCode,
-            c.Ex_DateCode AS Old_ExDate,
-            c.DateExpire AS Old_Expire,
-            c.MSL AS Old_MSL
+        SELECT c.ControlID,w.ComponentID,c.UGPN,c.MfgPN,c.DateCode,
+               c.Ex_DateCode Old_ExDate,c.DateExpire Old_Expire,c.MSL Old_MSL,
+               CONVERT(BIT,CASE WHEN EXISTS
+               (
+                   SELECT 1 FROM dbo.ComponentID_DateExpire_Log l
+                   WHERE l.ControlID=TRY_CONVERT(INT,c.ControlID)
+                     AND l.Reason LIKE N'%customer%'
+               ) THEN 1 ELSE 0 END) HasCustomerHistory
         INTO #Target
-        FROM dbo.ComponentID_tbl_WH AS w
-        INNER JOIN dbo.ComponentIDController_WH AS c WITH (UPDLOCK, HOLDLOCK)
-            ON w.ControllID = c.ControlID
-        WHERE
-            (@ComponentID IS NULL OR w.ComponentID = @ComponentID)
-            AND (@UGPN IS NULL OR c.UGPN = @UGPN)
-            AND ISNULL(c.OriginQty, 0) > 0;
+        FROM dbo.ComponentID_tbl_WH w
+        INNER JOIN dbo.ComponentIDController_WH c ON w.ControllID=c.ControlID
+        WHERE (@ComponentID IS NULL OR w.ComponentID=@ComponentID)
+          AND (@UGPN IS NULL OR c.UGPN=@UGPN)
+          AND ISNULL(c.OriginQty,0)>0;
 
-        IF NOT EXISTS (SELECT 1 FROM #Target)
-            THROW 51004, N'Không tìm thấy ComponentID/UGPN còn tồn kho để tính lại.', 1;
+        IF NOT EXISTS(SELECT 1 FROM #Target)
+            THROW 51004,N'Không tìm thấy ComponentID/UGPN còn tồn kho để tính lại.',1;
 
-        IF EXISTS
-        (
-            SELECT 1 FROM #Target
-            WHERE dbo.fn_ComponentID_ParseDateCode(DateCode) IS NULL
-        )
-            THROW 51005, N'Có DateCode không hợp lệ. Không cập nhật bất kỳ dòng nào; hãy kiểm tra dữ liệu trước.', 1;
+        SELECT @RowsSkippedCustomerHistory=COUNT(*) FROM #Target WHERE HasCustomerHistory=1;
 
-        SELECT
-            t.ControlID,
-            t.ComponentID,
-            t.UGPN,
-            t.MfgPN,
-            t.DateCode,
-            t.Old_ExDate,
-            t.Old_Expire,
-            t.Old_MSL,
-            x.EX_datecode,
-            p.msllevel AS WI_MSL,
-            p.ShelfLife,
-            DATEADD
-            (
-                DAY,
-                CASE
-                    WHEN p.ShelfLife IS NULL OR p.ShelfLife = 0
-                         OR NULLIF(LTRIM(RTRIM(p.msllevel)), N'') IS NULL
-                    THEN 3600
-                    ELSE p.ShelfLife
-                END,
-                x.EX_datecode
-            ) AS New_Expire
-        INTO #CalcExpire
-        FROM #Target AS t
-        CROSS APPLY
-        (
-            SELECT dbo.fn_ComponentID_ParseDateCode(t.DateCode) AS EX_datecode
-        ) AS x
+        IF EXISTS(SELECT 1 FROM #Target WHERE HasCustomerHistory=0 AND dbo.fn_ComponentID_ParseDateCode(DateCode) IS NULL)
+            THROW 51005,N'Có DateCode không hợp lệ trong các dòng chưa có lịch sử khách hàng. Không cập nhật dòng nào.',1;
+
+        IF EXISTS(SELECT 1 FROM #Target WHERE HasCustomerHistory=0 AND
+                  (NULLIF(LTRIM(RTRIM(UGPN)),N'') IS NULL OR NULLIF(LTRIM(RTRIM(MfgPN)),N'') IS NULL))
+            THROW 51008,N'Có dòng thiếu UGPN/MfgPN; không thể tra cứu chính xác WI Shelf Life.',1;
+
+        SELECT DISTINCT CONVERT(NCHAR(50),LTRIM(RTRIM(UGPN))) UGPN,
+                        CONVERT(NCHAR(50),LTRIM(RTRIM(MfgPN))) MfgPN
+        INTO #Pairs FROM #Target WHERE HasCustomerHistory=0;
+        CREATE UNIQUE CLUSTERED INDEX IX_Pairs_UGPN_MfgPN ON #Pairs(UGPN,MfgPN);
+
+        SELECT p.UGPN,p.MfgPN,wi.msllevel,wi.shelflife
+        INTO #WILatest
+        FROM #Pairs p
         OUTER APPLY
         (
-            SELECT TOP (1)
-                msllevel,
-                TRY_CONVERT(INT, shelflife) AS ShelfLife
-            FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
-            WHERE LTRIM(RTRIM(UnigenPN)) = LTRIM(RTRIM(t.UGPN))
-              AND LTRIM(RTRIM(MfgPN)) = LTRIM(RTRIM(t.MfgPN))
-            ORDER BY DateLog DESC
-        ) AS p;
+            SELECT TOP(1) w.msllevel,w.shelflife
+            FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail] w
+            WHERE w.UnigenPN=p.UGPN AND w.MfgPN=p.MfgPN
+            ORDER BY w.DateLog DESC
+        ) wi;
+        CREATE UNIQUE CLUSTERED INDEX IX_WILatest_UGPN_MfgPN ON #WILatest(UGPN,MfgPN);
 
-        IF EXISTS (SELECT 1 FROM #CalcExpire WHERE New_Expire IS NULL)
-            THROW 51006, N'Không tính được DateExpire. Không cập nhật dữ liệu.', 1;
+        SELECT t.ControlID,t.ComponentID,t.UGPN,t.MfgPN,t.DateCode,t.Old_ExDate,t.Old_Expire,t.Old_MSL,
+               x.EX_datecode,p.msllevel WI_MSL,p.shelflife ShelfLife,
+               DATEADD(DAY,CASE WHEN p.shelflife IS NULL OR p.shelflife=0 OR NULLIF(LTRIM(RTRIM(p.msllevel)),N'') IS NULL
+                                THEN 3600 ELSE p.shelflife END,x.EX_datecode) New_Expire
+        INTO #CalcExpire
+        FROM #Target t
+        CROSS APPLY(SELECT dbo.fn_ComponentID_ParseDateCode(t.DateCode) EX_datecode) x
+        LEFT JOIN #WILatest p
+          ON p.UGPN=CONVERT(NCHAR(50),LTRIM(RTRIM(t.UGPN)))
+         AND p.MfgPN=CONVERT(NCHAR(50),LTRIM(RTRIM(t.MfgPN)))
+        WHERE t.HasCustomerHistory=0;
 
-        IF EXISTS (SELECT 1 FROM #CalcExpire WHERE TRY_CONVERT(INT, ControlID) IS NULL)
-            THROW 51007, N'ControlID vượt giới hạn kiểu dữ liệu của bảng Audit hiện tại.', 1;
+        IF EXISTS(SELECT 1 FROM #CalcExpire WHERE New_Expire IS NULL)
+            THROW 51006,N'Không tính được DateExpire. Không cập nhật dữ liệu.',1;
+        IF EXISTS(SELECT 1 FROM #CalcExpire WHERE TRY_CONVERT(INT,ControlID) IS NULL)
+            THROW 51007,N'ControlID vượt giới hạn kiểu dữ liệu của bảng Audit hiện tại.',1;
 
-        INSERT INTO dbo.ComponentID_DateExpire_Log
+        BEGIN TRANSACTION;
+        IF EXISTS
         (
-            ControlID, ComponentID, UGPN, MfgPN,
-            Old_ExDate, Old_Expire, New_ExDate, New_Expire,
-            UpdateBy, Reason, Old_MSL, New_MSL
+            SELECT 1
+            FROM #CalcExpire x
+            INNER JOIN dbo.ComponentIDController_WH c WITH(UPDLOCK,HOLDLOCK) ON c.ControlID=x.ControlID
+            WHERE ISNULL(c.OriginQty,0)<=0
+               OR ISNULL(c.Ex_DateCode,CONVERT(DATE,'19000101',112))<>ISNULL(x.Old_ExDate,CONVERT(DATE,'19000101',112))
+               OR ISNULL(c.DateExpire,CONVERT(DATE,'19000101',112))<>ISNULL(x.Old_Expire,CONVERT(DATE,'19000101',112))
+               OR EXISTS
+               (
+                   SELECT 1 FROM dbo.ComponentID_DateExpire_Log l
+                   WHERE l.ControlID=TRY_CONVERT(INT,c.ControlID) AND l.Reason LIKE N'%customer%'
+               )
         )
-        SELECT
-            CONVERT(INT, ControlID), ComponentID, UGPN, MfgPN,
-            Old_ExDate, Old_Expire, EX_datecode, New_Expire,
-            @Actor, @AuditReason, Old_MSL, Old_MSL
+            THROW 51009,N'Dữ liệu đã thay đổi hoặc phát sinh lịch sử khách hàng trong lúc tính toán. Đã hủy toàn bộ; hãy chạy lại.',1;
+
+        INSERT dbo.ComponentID_DateExpire_Log
+        (ControlID,ComponentID,UGPN,MfgPN,Old_ExDate,Old_Expire,New_ExDate,New_Expire,UpdateBy,Reason,Old_MSL,New_MSL)
+        SELECT CONVERT(INT,ControlID),ComponentID,UGPN,MfgPN,Old_ExDate,Old_Expire,EX_datecode,New_Expire,
+               @Actor,@AuditReason,Old_MSL,Old_MSL
         FROM #CalcExpire
-        WHERE ISNULL(Old_ExDate, CONVERT(DATE, '19000101', 112)) <> EX_datecode
-           OR ISNULL(Old_Expire, CONVERT(DATE, '19000101', 112)) <> New_Expire;
+        WHERE ISNULL(Old_ExDate,CONVERT(DATE,'19000101',112))<>EX_datecode
+           OR ISNULL(Old_Expire,CONVERT(DATE,'19000101',112))<>New_Expire;
+        SET @RowsAudited=@@ROWCOUNT;
 
         UPDATE c
-            SET c.Ex_DateCode = x.EX_datecode,
-                c.DateExpire = x.New_Expire,
-                c.UpdateBy = @Actor,
-                c.UpdateDate = SYSDATETIME()
-        FROM dbo.ComponentIDController_WH AS c
-        INNER JOIN #CalcExpire AS x ON x.ControlID = c.ControlID
-        WHERE ISNULL(c.Ex_DateCode, CONVERT(DATE, '19000101', 112)) <> x.EX_datecode
-           OR ISNULL(c.DateExpire, CONVERT(DATE, '19000101', 112)) <> x.New_Expire;
+           SET c.Ex_DateCode=x.EX_datecode,c.DateExpire=x.New_Expire,c.UpdateBy=@Actor,c.UpdateDate=SYSDATETIME()
+        FROM dbo.ComponentIDController_WH c
+        INNER JOIN #CalcExpire x ON x.ControlID=c.ControlID
+        WHERE ISNULL(c.Ex_DateCode,CONVERT(DATE,'19000101',112))<>x.EX_datecode
+           OR ISNULL(c.DateExpire,CONVERT(DATE,'19000101',112))<>x.New_Expire;
+        SET @RowsUpdated=@@ROWCOUNT;
 
-        DECLARE @RowsUpdated INT = @@ROWCOUNT;
+        IF @RowsUpdated<>@RowsAudited
+            THROW 51010,N'Số dòng Audit và số dòng UPDATE không khớp. Đã rollback toàn bộ.',1;
+
         COMMIT TRANSACTION;
-
-        SELECT @RowsUpdated AS RowsUpdated;
+        SELECT @RowsUpdated RowsUpdated,@RowsSkippedCustomerHistory RowsSkippedCustomerHistory,
+               (SELECT COUNT(*) FROM #Target) RowsFound;
     END TRY
     BEGIN CATCH
-        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
         THROW;
     END CATCH;
 END;
@@ -429,11 +424,11 @@ BEGIN
         THROW 51034, N'ControlID vượt giới hạn kiểu dữ liệu của bảng Audit.', 1;
     DECLARE @ShelfLife INT, @MSLLevel NVARCHAR(50);
     SELECT TOP (1)
-        @ShelfLife=TRY_CONVERT(INT,shelflife),
+        @ShelfLife=shelflife,
         @MSLLevel=msllevel
     FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
-    WHERE LTRIM(RTRIM(UnigenPN))=LTRIM(RTRIM(@UGPN))
-      AND LTRIM(RTRIM(MfgPN))=LTRIM(RTRIM(@MfgPN))
+    WHERE UnigenPN=CONVERT(NCHAR(50),LTRIM(RTRIM(@UGPN)))
+      AND MfgPN=CONVERT(NCHAR(50),LTRIM(RTRIM(@MfgPN)))
     ORDER BY DateLog DESC;
     DECLARE @NewExpire DATE=DATEADD(DAY,CASE WHEN @ShelfLife IS NULL OR @ShelfLife=0 OR NULLIF(LTRIM(RTRIM(@MSLLevel)),N'') IS NULL THEN 3600 ELSE @ShelfLife END,@ExDate);
     DECLARE @Actor NVARCHAR(100)=LEFT(COALESCE(NULLIF(LTRIM(RTRIM(@UpdateBy)),N''),SUSER_SNAME()),100);
@@ -476,11 +471,11 @@ BEGIN
         THROW 51032, N'DateCode không hợp lệ; không thể tính ngày hiệu lực.', 1;
     DECLARE @ShelfLife INT, @MSLLevel NVARCHAR(50);
     SELECT TOP (1)
-        @ShelfLife=TRY_CONVERT(INT,shelflife),
+        @ShelfLife=shelflife,
         @MSLLevel=msllevel
     FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
-    WHERE LTRIM(RTRIM(UnigenPN))=LTRIM(RTRIM(@PN))
-      AND (@MfgPN IS NULL OR LTRIM(RTRIM(MfgPN))=LTRIM(RTRIM(@MfgPN)))
+    WHERE UnigenPN=CONVERT(NCHAR(50),LTRIM(RTRIM(@PN)))
+      AND (@MfgPN IS NULL OR MfgPN=CONVERT(NCHAR(50),LTRIM(RTRIM(@MfgPN))))
     ORDER BY DateLog DESC;
     DECLARE @ExpireDate DATE=DATEADD(DAY,CASE WHEN @ShelfLife IS NULL OR @ShelfLife=0 OR NULLIF(LTRIM(RTRIM(@MSLLevel)),N'') IS NULL THEN 3600 ELSE @ShelfLife END,@ExDate);
     SELECT @ExDate AS EX_datecode,@ExpireDate AS Expriredate,@ShelfLife AS ShelfLife,@MfgPN AS MfgPN;
@@ -524,10 +519,10 @@ BEGIN
     (
         SELECT TOP (1)
             msllevel,
-            TRY_CONVERT(INT,shelflife) AS ShelfLife
+            shelflife AS ShelfLife
         FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
-        WHERE LTRIM(RTRIM(UnigenPN))=LTRIM(RTRIM(i.UGPN))
-          AND LTRIM(RTRIM(MfgPN))=LTRIM(RTRIM(i.MfgPN))
+        WHERE UnigenPN=CONVERT(NCHAR(50),LTRIM(RTRIM(i.UGPN)))
+          AND MfgPN=CONVERT(NCHAR(50),LTRIM(RTRIM(i.MfgPN)))
         ORDER BY DateLog DESC
     ) p
     WHERE i.Ex_DateCode IS NOT NULL;
@@ -929,10 +924,10 @@ BEGIN
             @ESDS            = TRY_CONVERT(int, ESDS),
             @None_InSpection = TRY_CONVERT(int, None_InSpection),
             @msllevel        = msllevel,
-            @ShelfLife       = TRY_CONVERT(int, shelflife)
+            @ShelfLife       = shelflife
         FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
-        WHERE UnigenPN = @UGPN
-          AND MfgPN    = @MfgPN
+        WHERE UnigenPN = CONVERT(NCHAR(50), LTRIM(RTRIM(@UGPN)))
+          AND MfgPN    = CONVERT(NCHAR(50), LTRIM(RTRIM(@MfgPN)))
         ORDER BY DateLog DESC;
 
         IF @ESDS IS NULL SET @ESDS = 0;
@@ -1648,7 +1643,7 @@ BEGIN
         /* 3) Lấy msllevel/shelflife từ linked server 1 lần */
         SELECT TOP (1)
             @msllevel  = msllevel,
-            @ShelfLife = TRY_CONVERT(int, shelflife)
+            @ShelfLife = shelflife
         FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
         WHERE UnigenPN = @UGPN
           AND MfgPN    = @MfgPN
@@ -1950,7 +1945,7 @@ BEGIN
             @ESDS            = TRY_CONVERT(int, ESDS),
             @None_InSpection = TRY_CONVERT(int, None_InSpection),
             @msllevel        = msllevel,
-            @ShelfLife       = TRY_CONVERT(int, shelflife)
+            @ShelfLife       = shelflife
         FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
         WHERE UnigenPN = @UGPN
           AND MfgPN    = @MfgPN
