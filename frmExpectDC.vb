@@ -56,8 +56,7 @@ Public Class frmExpectDC
             Exit Sub
         End If
 
-        Dim reason As String = PromptDateChangeReason("Enter the approved reason for changing Effective Date:")
-        If reason Is Nothing Then Exit Sub
+        Dim reason As String = "Update ComponentID Effective Date."
 
         If MessageBox.Show("Update DateExpire for ControlID " & lblID.Text.Trim() &
                            " to " & DateTimePicker1.Value.ToString("yyyy-MM-dd") & "?" &
@@ -73,7 +72,7 @@ Public Class frmExpectDC
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.Parameters.Add("@d_effiective", SqlDbType.Date).Value = DateTimePicker1.Value.Date
                     cmd.Parameters.Add("@ControllID", SqlDbType.Int).Value = controlValue
-                    cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 100).Value = Environment.UserName
+                    cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 100).Value = If(String.IsNullOrWhiteSpace(Datalayer.LoginName), Environment.UserName, Datalayer.LoginName.Trim())
                     cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason
                     cn.Open()
                     Datalayer.SetOperationReason(cn, reason)
@@ -206,8 +205,7 @@ Public Class frmExpectDC
             Exit For
         Next
 
-        Dim reason As String = PromptDateChangeReason("Enter the customer approval / business reason for this bulk date override:")
-        If reason Is Nothing Then Exit Sub
+        Dim reason As String = "Bulk update ComponentID DateCode and DateExpire."
 
         Dim confirmText As String =
             "You are changing dates for all active stock rows matching:" & Environment.NewLine &
@@ -249,14 +247,8 @@ Public Class frmExpectDC
         End Try
     End Sub
 
-    Private Function PromptDateChangeReason(ByVal prompt As String) As String
-        Dim reason As String = Microsoft.VisualBasic.Interaction.InputBox(prompt, "Date change audit").Trim()
-        If reason = String.Empty OrElse reason.Length > 200 Then
-            MessageBox.Show("Reason must contain 1 to 200 characters. No update was performed.", "Reason required",
-                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return Nothing
-        End If
-        Return reason
+    Private Function BuildDateChangeAuditReason(ByVal actionDescription As String) As String
+        Return "DateExpire adjustment: " & actionDescription.Trim() & "."
     End Function
 
     Private Sub UpdateDateByDays(ByVal procedureName As String, ByVal daysText As String, ByVal actionDescription As String)
@@ -271,8 +263,7 @@ Public Class frmExpectDC
             Exit Sub
         End If
 
-        Dim reason As String = PromptDateChangeReason("Enter the approved reason for: " & actionDescription)
-        If reason Is Nothing Then Exit Sub
+        Dim reason As String = BuildDateChangeAuditReason(actionDescription)
         If MessageBox.Show(actionDescription & " for ControlID " & controlValue.ToString() &
                            " by " & days.ToString() & " day(s)?" & Environment.NewLine &
                            "Reason: " & reason,

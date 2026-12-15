@@ -76,8 +76,7 @@ Public Class frmInputAuthentic
             Exit Sub
         End If
         Dim selectedBroker As ListItem = CType(Me.LstBroker.SelectedItem, ListItem)
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim auditReason As String = "Manage broker authorization: " & NX & " for " & selectedBroker.ID.Trim() & "."
         Try
             Using auditConnection As SqlConnection = Datalayer.GetConnection()
                 Using auditCommand As New SqlCommand("SP_tblAuthentic_Add", auditConnection)
@@ -102,8 +101,7 @@ Public Class frmInputAuthentic
             Exit Sub
         End If
         Dim selectedBroker As ListItem = CType(Me.lstBroker1.SelectedItem, ListItem)
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim auditReason As String = "Manage broker authorization: " & NX & " for " & selectedBroker.ID.Trim() & "."
         Try
             Using auditConnection As SqlConnection = Datalayer.GetConnection()
                 Using auditCommand As New SqlCommand("SP_tblAuthentic_Add_Un", auditConnection)
@@ -129,8 +127,7 @@ Public Class frmInputAuthentic
             Exit Sub
         End If
         Dim selectedBroker As ListItem = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim auditReason As String = "Manage broker authorization: " & NX & " for " & selectedBroker.ID.Trim() & "."
         Try
             Using auditConnection As SqlConnection = Datalayer.GetConnection()
                 Using auditCommand As New SqlCommand("SP_tblAuthentic_Add_Un", auditConnection)
@@ -155,8 +152,7 @@ Public Class frmInputAuthentic
             Exit Sub
         End If
         Dim selectedBroker As ListItem = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim auditReason As String = "Manage broker authorization: " & NX & " for " & selectedBroker.ID.Trim() & "."
         Try
             Using auditConnection As SqlConnection = Datalayer.GetConnection()
                 Using auditCommand As New SqlCommand("SP_tblAuthentic_Add", auditConnection)

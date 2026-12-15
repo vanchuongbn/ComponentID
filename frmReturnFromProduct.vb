@@ -895,9 +895,7 @@ Public Class frmReturnFromProduct
 
 
     Private Sub Save()
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
-        Using scope As IDisposable = Datalayer.BeginAuditOperation(auditReason)
+        Using scope As IDisposable = Datalayer.BeginAuditOperation("Return ComponentID from product and print labels.")
             SaveCore()
         End Using
     End Sub

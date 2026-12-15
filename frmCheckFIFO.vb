@@ -495,8 +495,7 @@ Public Class frmCheckFIFO
             Dim loc As String = txtLoc.Text
             Dim user As String = Datalayer.LoginName
 
-            Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-            If auditReason.Length = 0 OrElse auditReason.Length > 200 Then Return
+            Dim auditReason As String = "Update ComponentID storage location from FIFO screen."
             Dim n As Integer
             Try
                 n = UpdateStorageLoc(compId, ugpn, loc, user, auditReason)
@@ -697,8 +696,7 @@ Public Class frmCheckFIFO
         End If
 
         ' ===== 3) Gọi SP và lấy RowsUpdated =====
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 200 Then Return
+        Dim auditReason As String = "Recalculate ComponentID Ex_DateCode and DateExpire from FIFO screen."
         Dim rowsUpdated As Integer = 0
         Dim rowsSkippedCustomerHistory As Integer = 0
 
@@ -716,7 +714,7 @@ Public Class frmCheckFIFO
                 If(u Is Nothing, CType(DBNull.Value, Object), u)
 
                 ' Audit user: ưu tiên user trong app nếu có
-                Dim updateBy As String = Environment.UserName
+                Dim updateBy As String = If(String.IsNullOrWhiteSpace(Datalayer.LoginName), Environment.UserName, Datalayer.LoginName.Trim())
                 ' Nếu anh có lblUser:
                 ' updateBy = If(String.IsNullOrWhiteSpace(lblUser.Text), Environment.UserName, lblUser.Text.Trim())
 

@@ -116,11 +116,7 @@ Public Class frmDeleteWO_ComponentTriniti
                                              "DeleteComponetID", _
                                              MessageBoxButtons.YesNo)
                 If (result = DialogResult.Yes) Then
-                    Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-                    If auditReason.Length = 0 OrElse auditReason.Length > 400 Then
-                        MessageBox.Show("Reason must contain 1 to 400 characters. No change was performed.")
-                        Exit Sub
-                    End If
+                    Dim auditReason As String = "Delete ComponentID linked to WO from Trinity."
                     Dim changeConfirmed As Boolean = False
 
 

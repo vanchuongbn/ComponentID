@@ -32,8 +32,7 @@ Public Class frmBrokerMaster
             Return
         Else
 
-            Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-            If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+            Dim auditReason As String = "Add broker master record."
             Dim changeConfirmed As Boolean = False
             Try
                 Using connection As SqlConnection = Datalayer.GetConnection()
@@ -75,8 +74,7 @@ Public Class frmBrokerMaster
     End Sub
 
     Private Sub btnUpdate_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnUpdate.Click
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim auditReason As String = "Update broker master record."
         Dim changeConfirmed As Boolean = False
         Try
             If txtSupplierName.Text.Trim() = String.Empty Then Throw New NotEnoughInfoException()
@@ -109,8 +107,7 @@ Public Class frmBrokerMaster
     End Sub
 
     Private Sub btnDelete_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnDelete.Click
-        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
-        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then Return
+        Dim auditReason As String = "Delete broker master record."
         Dim changeConfirmed As Boolean = False
         Try
             If txtSupplierName.Text.Trim() = String.Empty Then Throw New NotEnoughInfoException()
