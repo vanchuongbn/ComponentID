@@ -159,6 +159,12 @@ Public Class frmDeleteComponetID
                             MessageBoxButtons.YesNo, MessageBoxIcon.Question)
 
         If result <> DialogResult.Yes Then Exit Sub
+        Dim auditReason As String = Microsoft.VisualBasic.Interaction.InputBox("Enter the business reason:", "Change audit").Trim()
+        If auditReason.Length = 0 OrElse auditReason.Length > 400 Then
+            MessageBox.Show("Reason must contain 1 to 400 characters. No change was performed.")
+            Exit Sub
+        End If
+        Dim changeConfirmed As Boolean = False
 
         Try
             Using cn As SqlConnection = Datalayer.GetConnection()
@@ -173,7 +179,9 @@ Public Class frmDeleteComponetID
                     cmd.Parameters.Add("@Users", SqlDbType.NVarChar, 50).Value = user.Trim()
 
                     cn.Open()
+                    Datalayer.SetOperationReason(cn, auditReason)
                     cmd.ExecuteNonQuery()
+                    changeConfirmed = True
                 End Using
             End Using
 
@@ -183,6 +191,9 @@ Public Class frmDeleteComponetID
             ' refresh grid
             tbnSearch.PerformClick()
         Catch ex As Exception
+            If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("Delete ComponentID list", auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MessageBox.Show(ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
