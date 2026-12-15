@@ -31,6 +31,7 @@ DECLARE @UpdateBy NVARCHAR(100) =
     LEFT(COALESCE(NULLIF(SUSER_SNAME(), N''), N'ComponentID-DateCode-Repair'), 100);
 DECLARE @Reason NVARCHAR(400) =
     N'One-time correction: normalize YYWW to ISO week Monday and recalculate DateExpire from latest WI ShelfLife.';
+DECLARE @CorrelationId NVARCHAR(36) = CONVERT(NVARCHAR(36), NEWID());
 
 IF OBJECT_ID('tempdb..#Target') IS NOT NULL DROP TABLE #Target;
 
@@ -160,6 +161,20 @@ FROM #Target
 GROUP BY DateCode, Old_ExDate, New_ExDate, WI_MSL, WI_ShelfLife, DaysToExpire
 ORDER BY DateCode, DaysToExpire;
 
+/* Explicitly list rows whose old DateExpire also differs from today's WI ShelfLife,
+   even before correcting the seven-day Ex_DateCode offset. These are recalculated
+   to the latest WI rule, matching dbo.p_Recalc_DateExpire_WH. */
+SELECT
+    ComponentID, UGPN, MfgPN, DateCode,
+    Old_ExDate, Old_Expire,
+    WI_MSL, WI_ShelfLife,
+    DATEADD(DAY, DaysToExpire, Old_ExDate) AS ExpireUsingOldExDateAndCurrentWI,
+    New_ExDate, New_Expire
+FROM #Target
+WHERE ISNULL(Old_Expire, CONVERT(DATE, '19000101', 112))
+   <> DATEADD(DAY, DaysToExpire, Old_ExDate)
+ORDER BY DateCode, UGPN, ComponentID;
+
 DECLARE @CurrentRows INT;
 DECLARE @RowsAudited INT = 0;
 DECLARE @RowsUpdated INT = 0;
@@ -197,6 +212,12 @@ BEGIN TRY
         )
     )
         THROW 51108, N'ABORT: customer override history appeared after preview. No update applied.', 1;
+
+    /* Populate the existing table-audit trigger context for actor/module/reason/correlation. */
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Actor', @value = @UpdateBy;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Module', @value = N'ComponentID YYWW DateExpire Repair';
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Reason', @value = @Reason;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.CorrelationId', @value = @CorrelationId;
 
     INSERT INTO dbo.ComponentID_DateExpire_Log
     (
@@ -249,6 +270,11 @@ BEGIN TRY
 
     COMMIT TRANSACTION;
 
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Actor', @value = NULL;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Module', @value = NULL;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Reason', @value = NULL;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.CorrelationId', @value = NULL;
+
     SELECT
         N'SUCCESS' AS Result,
         @RowsUpdated AS RowsUpdated,
@@ -273,6 +299,10 @@ BEGIN TRY
 END TRY
 BEGIN CATCH
     IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Actor', @value = NULL;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Module', @value = NULL;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.Reason', @value = NULL;
+    EXEC sys.sp_set_session_context @key = N'ComponentID.CorrelationId', @value = NULL;
     THROW;
 END CATCH;
 GO
