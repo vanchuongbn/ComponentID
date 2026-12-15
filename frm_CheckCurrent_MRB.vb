@@ -35,7 +35,7 @@ Public Class frm_CheckCurrent_MRB
                 and a.UGPN = @UGPN
                 and b.ComponentID = @ComponentID"
         End If
-        Dim conn As New SqlConnection(Datalayer.GetConnection.ConnectionString)
+        Dim conn As Datalayer.GetConnection()
         conn.Open()
         Try
             Dim cmd As New SqlCommand(str_Query, conn)
