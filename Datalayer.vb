@@ -38,6 +38,37 @@ Public Class Datalayer
 
     ' All UnigenTrax connections carry the authenticated ComponentID operator context.
     ' SQL DML audit triggers read these values from SESSION_CONTEXT.
+    <ThreadStatic>
+    Private Shared currentAuditReason As String
+    <ThreadStatic>
+    Private Shared currentAuditCorrelation As String
+
+    Public Shared Function BeginAuditOperation(reason As String) As IDisposable
+        If String.IsNullOrWhiteSpace(reason) OrElse reason.Length > 400 Then Throw New ArgumentException("Invalid audit reason.")
+        Return New AuditOperationScope(reason.Trim())
+    End Function
+
+    Private NotInheritable Class AuditOperationScope
+        Implements IDisposable
+        Private ReadOnly previousReason As String
+        Private ReadOnly previousCorrelation As String
+        Private disposed As Boolean
+
+        Public Sub New(reason As String)
+            previousReason = currentAuditReason
+            previousCorrelation = currentAuditCorrelation
+            currentAuditReason = reason
+            currentAuditCorrelation = Guid.NewGuid().ToString("D")
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If disposed Then Return
+            currentAuditReason = previousReason
+            currentAuditCorrelation = previousCorrelation
+            disposed = True
+        End Sub
+    End Class
+
     Public Shared Sub SetOperationReason(cn As SqlConnection, reason As String)
         If String.IsNullOrWhiteSpace(reason) OrElse reason.Length > 400 Then
             Throw New ArgumentException("Audit reason must contain 1 to 400 characters.")
@@ -110,8 +141,8 @@ Public Class Datalayer
             cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor
             cmd.Parameters.Add("@ModuleName", SqlDbType.NVarChar, 128).Value = moduleName
             cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value =
-                "Legacy UI operation; inspect before/after snapshots for exact field changes."
-            cmd.Parameters.Add("@CorrelationId", SqlDbType.NVarChar, 36).Value = Guid.NewGuid().ToString("D")
+                If(currentAuditReason, "Legacy UI operation; inspect before/after snapshots for exact field changes.")
+            cmd.Parameters.Add("@CorrelationId", SqlDbType.NVarChar, 36).Value = If(currentAuditCorrelation, Guid.NewGuid().ToString("D"))
             cmd.ExecuteNonQuery()
         End Using
     End Sub
