@@ -198,7 +198,8 @@ ALTER PROCEDURE dbo.p_UpdateDeteEP_DateEx
     @dateEP DATE,
     @dateEX DATE,
     @UpdateBy NVARCHAR(100) = NULL,
-    @Reason NVARCHAR(400) = NULL
+    @Reason NVARCHAR(400) = NULL,
+    @MfgPN NVARCHAR(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -206,10 +207,21 @@ BEGIN
 
     SET @UGPN = NULLIF(LTRIM(RTRIM(@UGPN)), N'');
     SET @DC = NULLIF(LTRIM(RTRIM(@DC)), N'');
+    SET @MfgPN = NULLIF(LTRIM(RTRIM(@MfgPN)), N'');
     IF @UGPN IS NULL OR @DC IS NULL OR @dateEP IS NULL OR @dateEX IS NULL
         THROW 51010, N'UGPN, DateCode, Ex_DateCode và DateExpire đều bắt buộc.', 1;
     IF @dateEP < @dateEX
         THROW 51011, N'DateExpire không được nhỏ hơn Ex_DateCode.', 1;
+
+    IF @MfgPN IS NULL AND EXISTS
+    (
+        SELECT 1
+        FROM dbo.ComponentIDController_WH
+        WHERE UGPN=@UGPN AND DateCode=@DC AND ISNULL(OriginQty,0)>0
+        GROUP BY UGPN,DateCode
+        HAVING COUNT(DISTINCT ISNULL(MfgPN,N''))>1
+    )
+        THROW 51014, N'UGPN/DateCode có nhiều MfgPN. Phải chỉ định chính xác MfgPN để tránh cập nhật nhầm linh kiện.', 1;
 
     DECLARE @Actor NVARCHAR(100) = LEFT(COALESCE(NULLIF(LTRIM(RTRIM(@UpdateBy)), N''), SUSER_SNAME()), 100);
     DECLARE @AuditReason NVARCHAR(400) = LEFT(COALESCE(NULLIF(LTRIM(RTRIM(@Reason)), N''), N'Legacy client override - reason not supplied'), 400);
@@ -225,7 +237,9 @@ BEGIN
         INTO #ManualDateTarget
         FROM dbo.ComponentIDController_WH AS c WITH (UPDLOCK, HOLDLOCK)
         LEFT JOIN dbo.ComponentID_tbl_WH AS w ON w.ControllID = c.ControlID
-        WHERE c.UGPN = @UGPN AND c.DateCode = @DC AND ISNULL(c.OriginQty, 0) > 0;
+        WHERE c.UGPN = @UGPN AND c.DateCode = @DC
+          AND (@MfgPN IS NULL OR c.MfgPN=@MfgPN)
+          AND ISNULL(c.OriginQty, 0) > 0;
 
         IF NOT EXISTS (SELECT 1 FROM #ManualDateTarget)
             THROW 51012, N'Không có linh kiện tồn kho phù hợp UGPN và DateCode.', 1;
