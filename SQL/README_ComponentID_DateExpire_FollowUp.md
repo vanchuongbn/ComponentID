@@ -7,7 +7,7 @@ The shared parser is now a Hybrid policy:
 1. YYWW weeks 01-52 use ISO 8601 week numbering (Monday start, week 01 contains January 4).
 2. Week 53 uses ISO when the ISO week-year genuinely has week 53.
 3. A week 53 that is invalid under ISO uses an exact UHAN override keyed by DateCode + MfgPN when one exists.
-4. If no exact override exists, use the deterministic UHAN legacy fallback equivalent to the old DATEADD(WEEK, WeekNumber, Jan-01) calculation, normalized to Monday without relying on session DATEFIRST.
+4. If no exact override exists, use the deterministic UHAN legacy fallback equivalent to the old DATEADD(WEEK, WeekNumber, Jan-01) calculation, normalized to Monday without relying on session DATEFIRST. If MfgPN is missing and the same DateCode has multiple configured dates, reject it as ambiguous instead of guessing.
 5. Non-YYWW legacy date strings retain the explicit yyyy-MM-dd, yyyymmdd, MM/dd/yyyy, and dd/MM/yyyy parsing.
 6. All insert, date-expire update, exchange lookup, and FIFO recalculation paths pass MfgPN to the shared parser where available.
 
@@ -15,7 +15,7 @@ The shared parser is now a Hybrid policy:
 
 The old implementation used DATEPART(WEEKDAY), which changes with SET DATEFIRST. The live UHAN stock also shows that 2453 has two distinct current dates by MfgPN. Therefore, a single hard-coded week-53 date would be unsafe.
 
-dbo.ComponentID_DateCode_Week53_UHAN stores explicit part-specific exceptions. The Hardening migration seeds the ten exact DateCode + MfgPN mappings observed in active stock on 2026-12-15. These entries preserve the existing part-specific values and do not update inventory rows. New MfgPN combinations use the deterministic UHAN fallback; mappings can be explicitly added later if an approved supplier convention requires a different date.
+dbo.ComponentID_DateCode_Week53_UHAN stores explicit part-specific exceptions. The Hardening migration seeds the ten exact DateCode + MfgPN mappings observed in active stock on 2026-12-15. These entries preserve the existing part-specific values and do not update inventory rows. New MfgPN combinations use the deterministic UHAN fallback; mappings can be explicitly added later if an approved supplier convention requires a different date. For 2453, MfgPN is required because the current UHAN baseline has two different dates.
 
 Seeded mappings:
 - 2153 / 17-0123-01 -> 2022-01-03
