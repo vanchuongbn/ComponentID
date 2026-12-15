@@ -63,3 +63,34 @@ The controlled ISO offset repair script is separate from Hybrid parser deploymen
 - The new mapping table, parser and procedure definitions have NOT yet been executed in Production as part of this Hybrid follow-up.
 - Production inventory rows are not modified by the Hybrid migration.
 - SQL Validation and application regression tests must pass before release.
+
+## Global data-change audit (UPDATE / DELETE)
+
+A separate migration, `SQL/20261215_ComponentID_Global_DataChange_Audit.sql`, adds a central audit ledger and AFTER UPDATE/DELETE triggers for the ComponentID-owned tables:
+
+- ComponentIDController_WH / ComponentID_tbl_WH
+- ComponentIDController / ComponentID_tbl (legacy/BK)
+- WO_ComponentID
+- tblComponentID_Reduce
+- tblBroker / tblAuthentic / tblUnAuthentic
+- Existing DateExpire, StorageLoc, Location Transfer, Delete and MRB history tables (UPDATE/DELETE tamper visibility)
+
+Each DML statement writes one audit event with:
+- Operation (U or D), table, UTC timestamp and affected row count.
+- Authenticated ComponentID operator from SQL SESSION_CONTEXT, SQL login, host, application and client address.
+- BeforeData and AfterData JSON rowsets, including NULL values, so every affected field can be compared.
+- Correlation ID, module and reason context.
+
+Audit insertion runs in the same transaction as the originating UPDATE/DELETE. If the audit write fails, the data change fails as well. The audit search procedure is `dbo.p_ComponentID_DataChangeAudit_Search`.
+
+The VB.NET UnigenTrax connection factory now sets the operator context on connection open. Direct UnigenTrax connections used by Broker, Authentic, ComponentID delete, WO delete, MRB and Component Location Transfer were routed through that factory.
+
+The WO ComponentID delete flow was consolidated: its business history insert and delete now execute in one transaction. The legacy Convert Material and single ComponentID delete procedures were also made atomic.
+
+### Audit limitations / security prerequisite
+
+- The triggers cover UPDATE and DELETE; INSERT events are intentionally not captured by this migration.
+- TRUNCATE TABLE and DDL changes are not captured by DML triggers.
+- BeforeData/AfterData are statement-level JSON arrays; bulk updates may create large audit records.
+- The current application source contains a privileged SQL credential. Until it is moved to protected configuration and replaced with a dedicated least-privilege login, a sysadmin-capable application session could alter/delete audit records. Do not describe the ledger as tamper-proof until that credential migration and audit-table permission hardening are complete.
+- Audit triggers and the new delete procedure definitions have been committed to source but have NOT yet been executed in Production.
