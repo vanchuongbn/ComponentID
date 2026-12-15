@@ -87,7 +87,7 @@ Public Class frmInputAuthentic
 
         obj = CType(Me.LstBroker.SelectedItem, ListItem)
         obj1 = CType(Me.LstBroker.SelectedItem, ListItem)
-        conn = New SqlConnection(Strconn_66)
+        conn = Datalayer.GetConnection()
         cmd = New SqlCommand("SP_tblAuthentic_Add", conn)
         cmd.CommandType = CommandType.StoredProcedure
         obj = CType(Me.LstBroker.SelectedItem, ListItem)
@@ -125,7 +125,7 @@ Public Class frmInputAuthentic
 
         obj = CType(Me.lstBroker1.SelectedItem, ListItem)
         obj1 = CType(Me.lstBroker1.SelectedItem, ListItem)
-        conn = New SqlConnection(Strconn_66)
+        conn = Datalayer.GetConnection()
         cmd = New SqlCommand("SP_tblAuthentic_Add_Un", conn)
         cmd.CommandType = CommandType.StoredProcedure
         obj = CType(Me.lstBroker1.SelectedItem, ListItem)
@@ -164,7 +164,7 @@ Public Class frmInputAuthentic
 
         obj = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
         obj1 = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
-        conn = New SqlConnection(Strconn_66)
+        conn = Datalayer.GetConnection()
         cmd = New SqlCommand("SP_tblAuthentic_Add_Un", conn)
         cmd.CommandType = CommandType.StoredProcedure
         obj = CType(Me.LstBrokerAdded1.SelectedItem, ListItem)
@@ -202,7 +202,7 @@ Public Class frmInputAuthentic
 
         obj = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
         obj1 = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
-        conn = New SqlConnection(Strconn_66)
+        conn = Datalayer.GetConnection()
         cmd = New SqlCommand("SP_tblAuthentic_Add", conn)
         cmd.CommandType = CommandType.StoredProcedure
         obj = CType(Me.LstBrokerAdded.SelectedItem, ListItem)
