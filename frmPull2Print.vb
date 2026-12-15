@@ -637,7 +637,7 @@ Public Class frmPull2Print
     Private Function GetBrokerName(vendorName As String) As String
         Dim broker As String = ""
 
-        Using conn As Datalayer.GetConnection(),
+        Using conn As SqlConnection = Datalayer.GetConnection(),
           cmd As New SqlCommand("getBroker", conn)
 
             cmd.CommandType = CommandType.StoredProcedure
