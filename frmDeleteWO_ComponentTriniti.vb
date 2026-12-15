@@ -126,7 +126,7 @@ Public Class frmDeleteWO_ComponentTriniti
                                 cmd.Parameters.Add("@ComponentID", SqlDbType.NVarChar, 50).Value = txtComponentID.Text.Trim()
                                 cmd.Parameters.Add("@WO", SqlDbType.NVarChar, 10).Value = txtWO.Text.Trim()
                                 cmd.Parameters.Add("@WOComPID", SqlDbType.Int).Value = Convert.ToInt32(controlID.Text.Trim())
-                                cmd.Parameters.Add("@Users", SqlDbType.NVarChar, 50).Value = Datalayer.LoginName.Trim()
+                                cmd.Parameters.Add("@Users", SqlDbType.NVarChar, 50).Value = If(String.IsNullOrWhiteSpace(Datalayer.LoginName), Environment.UserName, Datalayer.LoginName.Trim())
                                 cn.Open()
                                 cmd.ExecuteNonQuery()
                             End Using
