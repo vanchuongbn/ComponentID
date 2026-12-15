@@ -23,8 +23,7 @@ Public Class frmCheckOverdateCode
         ConnSQL.Close()
     End Function
     Private Sub load_combo()
-        Me.ConnSQL = New SqlConnection
-        Me.ConnSQL.ConnectionString = Strconn
+        Me.ConnSQL = Datalayer.GetConnection()
         Me.ConnSQL.Open()
       
 
