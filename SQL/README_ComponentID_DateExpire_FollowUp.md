@@ -29,7 +29,7 @@ Seeded mappings:
 - 2553 / GRPB021VWVN-RC -> 2026-01-05
 - 2553 / SML-D12U1WT86 -> 2026-01-05
 
-The Hybrid migration changes SQL definitions and creates/seeds the exception configuration table only. It does not update any existing ComponentID stock dates.
+The Hybrid migration changes SQL definitions and creates/seeds the exception configuration table only. It does not execute UPDATE statements against ComponentID inventory or change any existing stock dates.
 
 ## New findings from the 2026-12-15 read-only review
 
