@@ -5,7 +5,7 @@ Public Class frmBrokerMaster
     Dim connection As SqlConnection
     Public Sub hienthi()
         Try
-            connection = New SqlConnection(ModVar.Strconn_66)
+            connection = Datalayer.GetConnection()
             cmd = New SqlCommand("ShowBrockerName", connection)
             cmd.CommandType = System.Data.CommandType.StoredProcedure
             connection.Open()
@@ -33,7 +33,7 @@ Public Class frmBrokerMaster
         Else
 
             Try
-                connection = New SqlConnection(ModVar.Strconn_66)
+                connection = Datalayer.GetConnection()
                 cmd = New SqlCommand("p_insert_broker", connection)
                 cmd.CommandType = System.Data.CommandType.StoredProcedure
                 connection.Open()
@@ -69,7 +69,7 @@ Public Class frmBrokerMaster
     Private Sub btnUpdate_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnUpdate.Click
         Try
             If txtSupplierName.Text.Trim() = String.Empty Then Throw New NotEnoughInfoException()
-            connection = New SqlConnection(ModVar.Strconn_66)
+            connection = Datalayer.GetConnection()
             cmd = New SqlCommand("p_update_broker", connection)
             cmd.CommandType = System.Data.CommandType.StoredProcedure
             connection.Open()
@@ -95,7 +95,7 @@ Public Class frmBrokerMaster
     Private Sub btnDelete_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnDelete.Click
         Try
             If txtSupplierName.Text.Trim() = String.Empty Then Throw New NotEnoughInfoException()
-            connection = New SqlConnection(ModVar.Strconn_66)
+            connection = Datalayer.GetConnection()
             cmd = New SqlCommand("p_delete_broker", connection)
             cmd.CommandType = System.Data.CommandType.StoredProcedure
             connection.Open()
