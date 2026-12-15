@@ -221,6 +221,118 @@ CLOSE AuditTableCursor;
 DEALLOCATE AuditTableCursor;
 GO
 
+/*
+    Make legacy delete workflows atomic with the audit triggers:
+    - WO delete writes the business history and deletes the row in one transaction.
+    - Convert-material delete either removes both related rows or neither.
+    - Single ComponentID delete either removes both related rows or neither.
+*/
+CREATE OR ALTER PROCEDURE dbo.p_DeleteComponentIDWO_TRINITY
+    @ComponentID NVARCHAR(50),
+    @WO NVARCHAR(10),
+    @WOComPID INT,
+    @Users NVARCHAR(50) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Actor NVARCHAR(50)=COALESCE(NULLIF(LTRIM(RTRIM(@Users)),N''),ORIGINAL_LOGIN());
+    DECLARE @RowsToDelete INT=0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        INSERT INTO dbo.tblHistoryDelete_WO_ComponentID
+        (
+            WOComPID,WO,ComponentID,Qty,[Date],Optr,EnableBOMCheck,Users,DateIn
+        )
+        SELECT
+            WOComPID,WO,ComponentID,Qty,[Date],Optr,EnableBOMCheck,@Actor,GETDATE()
+        FROM dbo.WO_ComponentID WITH (UPDLOCK,HOLDLOCK)
+        WHERE ComponentID=@ComponentID
+          AND WO=@WO
+          AND WOComPID=@WOComPID;
+
+        SET @RowsToDelete=@@ROWCOUNT;
+        IF @RowsToDelete=0
+            THROW 51110,N'Không tìm thấy bản ghi WO_ComponentID để xóa; không ghi lịch sử.',1;
+
+        DELETE dbo.WO_ComponentID
+        WHERE ComponentID=@ComponentID
+          AND WO=@WO
+          AND WOComPID=@WOComPID;
+
+        IF @@ROWCOUNT<>@RowsToDelete
+            THROW 51111,N'Số dòng xóa WO_ComponentID không khớp lịch sử; đã rollback.',1;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.p_delete_convert_material
+    @ControlID NVARCHAR(50)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        DELETE dbo.ComponentIDController_WH
+        WHERE ControlID=@ControlID;
+
+        DELETE dbo.ComponentID_tbl_WH
+        WHERE ControllID=@ControlID;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.p_DeleteComponentID
+    @ComponentID NVARCHAR(50),
+    @ControllID INT,
+    @controllID_wh INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        DELETE dbo.ComponentID_tbl_WH
+        WHERE ComponentID=@ComponentID;
+
+        DELETE dbo.ComponentIDController_WH
+        WHERE ControlID=@controllID_wh
+          AND NOT EXISTS
+          (
+              SELECT 1
+              FROM dbo.ComponentID_tbl_WH
+              WHERE ControllID=@controllID_wh
+          );
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
 /* Deployment verification */
 SELECT
     t.name AS TableName,
