@@ -1287,6 +1287,596 @@ GO
 
 ---------------------Jerry Modify 19/1/2026------------------------------
 
+
+--ALTER  proc [dbo].[p_InsertNewComponent1_]
+--@NoOfPackages int, 
+--@QtyPerPackage int,
+--@PO nvarchar(20),
+--@UGPN nvarchar(40),
+--@MfgPN nVARCHAR(40), 
+--@Mfger nVARCHAR(50), 
+--@LotCode nVARCHAR(40),
+--@DateCode nVARCHAR(40),
+--@FirmWareVersion nVARCHAR(20),
+--@UserName nVARCHAR(20),
+--@Loc Nvarchar(40),
+--@ParentComponentID Nvarchar(50) = null,
+--@COO Nvarchar(50) = null,
+--@TIER Nvarchar(50)  = null,
+--@Receipt_num Nvarchar(50)  = null,
+--@MSL   Nvarchar(50)  = null,
+--@DESC   Nvarchar(400)  = null,
+--@Vendor   Nvarchar(500)  = null,
+--@DEV int
+--as
+--set nocount on 
+
+--if   charindex('MSL',@Receipt_num ,0) >0
+--set @MSL =@Receipt_num 
+
+
+
+--Declare @YWeek Nvarchar(20)
+--set @YWeek= dbo.[YearOfWeek]  (GetDate())
+--Declare @MaxSN as int 
+--Select @MaxSN=max(Endsn)  from  dbo.ComponentIDController   where YWeek=@YWeek
+--If @MaxSN is NULL  set @MaxSN=0
+
+
+
+
+---- Generate Start No. and End No.
+--Declare  @SnEnd int
+--Declare  @SnStart int 
+
+--Set @SnEnd =@MaxSN+ @NoOfPackages
+--Set @SnStart=@MaxSN+1
+
+
+--if @SnEnd>65535
+--Begin
+--RAISERROR (N'ConponentID is over maxmiun range for this week', -- Message text.
+--           10, -- Severity,
+--           1, -- State,
+--           N'number', -- First argument.
+--           5); -- Second argument.
+--return
+--End
+------******************************-------------
+----jerry add data for new table whs
+--declare @chk int =(select LEN(@DateCode))
+--declare @EX_datecode date
+----declare @numric_chk int =(select isnumeric(@DateCode))
+--if(@chk=4) and isnumeric(@DateCode) =1
+--begin
+--declare @Years nvarchar(10)=(SELECT  SUBSTRING( @DateCode, 1, 2) )
+--declare @Week_Numbers int =(SELECT  SUBSTRING( @DateCode, 3, 2))
+
+--declare @Week_Number nvarchar(10), @Year nvarchar(10)
+-- declare @Year_Start_Day date, @Week_Day date
+--select @Week_Number =@Week_Numbers,@Year =@Years
+
+--select @Year_Start_Day = cast(@Year as nvarchar(4)) + '0101'
+--select @Week_Day =  dateadd(wk, cast(@Week_Number as int), @Year_Start_Day)
+----select @Week_Day =  dateadd(wk, @Week_Number, @Year_Start_Day)
+
+--select @EX_datecode =(select dateadd(dd, 1 - datepart(weekday, @Week_Day), @Week_Day) as EX_DateCode)
+--end
+--else 
+--begin
+--select @EX_datecode=@DateCode
+--end
+----------------
+------Cong ngay thang expire date
+----declare @ShelfLife int
+----select @ShelfLife=(SELECT top 1 shelflife FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail] where UnigenPN=@UGPN order by DateLog desc )
+
+
+--declare @ShelfLife int
+--declare @msllevel nvarchar(50)
+--select @msllevel=(SELECT top 1 msllevel FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail] where UnigenPN=@UGPN and MfgPN =@MfgPN order by DateLog desc )
+--if @msllevel !='' or @msllevel is not null
+--begin
+-----select @ShelfLife=(SELECT top 1 shelflife FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[tblMslLevel] where msllevel=@msllevel  )
+--select @ShelfLife=(SELECT top 1 shelflife FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail] where UnigenPN=@UGPN and MfgPN =@MfgPN order by DateLog desc  )
+--end
+--else
+--begin
+--select @ShelfLife=0
+--end
+
+
+
+--declare @Plusdate date
+--if @ShelfLife =0 or @ShelfLife is null
+--begin
+--select @Plusdate=(SELECT DATEADD(day, 3600,@EX_datecode))
+--end
+--else
+--begin
+--select @Plusdate=(SELECT DATEADD(day, @ShelfLife,@EX_datecode))
+--end
+
+------------------Kiem tra dc có over so với hien tai hay khong)
+--if @DEV=0
+--   begin
+--	declare @value int
+--	select @value= (SELECT DATEDIFF(day,getdate() , @Plusdate) )
+--	if( @value <=0)
+--	begin
+--	RAISERROR (N'Kiểm tra lại datecode của PN này đã hết hạn', -- Message text.
+--				   16, -- Severity.
+--				   1 -- State.
+--				   );
+--	end
+
+--end
+
+-------end cong ngay thang
+------******************************-------------
+
+
+
+--declare @ControlID int
+
+----Insert into ComponentIDController (NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,TIER,Receipt_num  ) 
+----Values  (@NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID ,@COO,@TIER,@Receipt_num ) 
+
+
+----select @ControlID=SCOPE_IDENTITY()
+
+
+----generate Sn Based On @SnStar, @SnEnd
+--Declare @ErrorMsg Nvarchar (30)
+--Declare @TestSN Nvarchar(11)
+--Declare @TSN Nvarchar(20)
+--declare @cnt int 
+--set @cnt = @SnStart
+--		While @cnt  <= @SnEnd   ---loop
+--		begin 
+
+		
+--		--declare @ControlID int
+
+--		Insert into ComponentIDController (NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,TIER,Receipt_num, MSL, [Description],[VENDOR]   ) 
+--		Values  (@NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID ,@COO,@TIER,@Receipt_num,@MSL,@DESC ,@Vendor ) 
+
+
+--		select @ControlID=SCOPE_IDENTITY()
+
+--		set @TSN  = [dbo].[ComponentID] (@QtyPerPackage , @cnt)
+--		if not exists (select [ControllID] from [dbo].[ComponentID_tbl] where ControllID=@ControlID)
+--		begin
+--		 Insert into  dbo.ComponentID_tbl (ComponentID, ControllID)
+--		 Values (@TSN, @ControlID)
+--		end
+
+
+
+--		set @cnt = @cnt + 1
+
+--		end
+
+
+----jerry add new--
+--declare @ControlID_WH int
+
+----Insert into ComponentIDController_WH (NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,TIER,Receipt_num,Ex_DateCode,DateExpire,OriginQty) 
+----Values  (@NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID ,@COO,@TIER,@Receipt_num,@EX_datecode,@Plusdate,0 ) 
+
+
+----select @ControlID_WH=SCOPE_IDENTITY()
+
+------add OriginQty and process it when it change qty------------
+--Declare @OriginQty int
+
+
+--Declare @TSN_WH Nvarchar(20)
+--declare @cnt_wh int 
+--set @cnt_wh = @SnStart
+--		While @cnt_wh  <= @SnEnd   ---loop
+--			begin 
+
+--			--declare @ControlID_WH int
+
+--			Insert into ComponentIDController_WH (NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,TIER,Receipt_num,Ex_DateCode,DateExpire,OriginQty, MSL, [Description],[VENDOR]) 
+--			Values  (@NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID ,@COO,@TIER,@Receipt_num,@EX_datecode,@Plusdate,0,@MSL,@DESC ,@Vendor ) 
+
+
+--			select @ControlID_WH=SCOPE_IDENTITY()
+
+--			set @TSN_WH  = [dbo].[ComponentID] (@QtyPerPackage , @cnt_wh)
+--		if not exists (select [ControllID] from [dbo].[ComponentID_tbl_WH] where ControllID=@ControlID_WH)
+--		begin
+--			Insert into  dbo.ComponentID_tbl_WH (ComponentID, ControllID)
+--			Values (@TSN_WH, @ControlID_WH)
+--		end
+			
+
+--			--UPdate Origin Qty-----
+--			update [dbo].[ComponentIDController_WH] set OriginQty =@QtyPerPackage where ControlID=@ControlID_WH --and ParentComponentID is null
+--			-----end update qty---
+
+--			----insert history from product-------
+--			if (@ParentComponentID <> '' or @ParentComponentID <> null)
+--			begin
+--			insert into [dbo].[tblHistory_FromProduct] values (@ParentComponentID,@TSN_WH,@QtyPerPackage,getdate())
+
+--			----History return product
+--			Insert into tblReturn_Product (NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,TIER,Receipt_num,Ex_DateCode,DateExpire,OriginQty, MSL, [Description],[VENDOR],ComponentID) 
+--			Values  (@NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID ,@COO,@TIER,@Receipt_num,@EX_datecode,@Plusdate,@QtyPerPackage,@MSL,@DESC ,@Vendor,@TSN_WH ) 
+
+
+
+--			end 
+--			-------------end-----------
+
+--			set @cnt_wh = @cnt_wh + 1
+--		end
+----end jerry----
+--declare @ControlID_Temp int
+----delete temp
+--delete Temp_ComponentIDController 
+
+--	Insert into Temp_ComponentIDController (NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,TIER,Receipt_num,MSL, [Description],[VENDOR]  ) 
+--		Values  (@NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID ,@COO,@TIER,@Receipt_num,@MSL,@DESC ,@Vendor ) 
+
+
+--select @ControlID_Temp=SCOPE_IDENTITY()
+
+----Declare @ErrorMsg Nvarchar (30)
+----Declare @TestSN Nvarchar(11)
+--Declare @TSN_temp Nvarchar(20)
+--declare @cnt_temp int 
+--set @cnt_temp = @SnStart
+
+--delete Temp_ComponentID
+--		While @cnt_temp  <= @SnEnd   ---loop
+--		begin 
+
+--		set @TSN_temp  = [dbo].[ComponentID] (@QtyPerPackage , @cnt_temp)
+	
+
+--        Insert into  dbo.Temp_ComponentID (ComponentID, ControllID)
+--		Values (@TSN_temp, @ControlID_Temp)
+
+
+--		set @cnt_temp = @cnt_temp + 1
+
+--		end
+
+
+
+
+
+-----Get Infor to printing lable--------
+--SELECT        dbo.Temp_ComponentID.ComponentID, dbo.Temp_ComponentIDController.QtyPerPackage, dbo.Temp_ComponentIDController.UGPN, dbo.Temp_ComponentIDController.LotCode, 
+--                         dbo.Temp_ComponentIDController.StorageLoc, dbo.Temp_ComponentIDController.MfgPN, dbo.Temp_ComponentIDController.DateCode, dbo.Temp_ComponentIDController.TIER,dbo.Temp_ComponentIDController.Receipt_num,dbo.Temp_ComponentIDController.FirmWareVersion,isnull(dbo.Temp_ComponentIDController.MSL,'')  MSL, Temp_ComponentIDController.[Description],Temp_ComponentIDController.[VENDOR]
+--FROM            dbo.Temp_ComponentID INNER JOIN
+--                         dbo.Temp_ComponentIDController ON dbo.Temp_ComponentID.ControllID = dbo.Temp_ComponentIDController.ControlID
+--WHERE     (dbo.Temp_ComponentID.ControllID = @ControlID_Temp)
+
+		
+
+----SELECT        dbo.ComponentID_tbl.ComponentID, dbo.ComponentIDController.QtyPerPackage, dbo.ComponentIDController.UGPN, dbo.ComponentIDController.LotCode, 
+----                         dbo.ComponentIDController.StorageLoc, dbo.ComponentIDController.MfgPN, dbo.ComponentIDController.DateCode, dbo.ComponentIDController.TIER
+----FROM            dbo.ComponentID_tbl INNER JOIN
+----                         dbo.ComponentIDController ON dbo.ComponentID_tbl.ControllID = dbo.ComponentIDController.ControlID
+----WHERE     (dbo.ComponentID_tbl.ControllID = @ControlID)
+
+
+
+
+
+
+
+
+
+
+-----------------------------------Jerry modify 19/1/2026----------------------------------
+
+
+
+ALTER PROC [dbo].[p_InsertNewComponent1_]
+    @NoOfPackages      int,
+    @QtyPerPackage     int,
+    @PO                nvarchar(20),
+    @UGPN              nvarchar(40),
+    @MfgPN             nvarchar(40),
+    @Mfger             nvarchar(50),
+    @LotCode           nvarchar(40),
+    @DateCode          nvarchar(40),
+    @FirmWareVersion   nvarchar(20),
+    @UserName          nvarchar(20),
+    @Loc               nvarchar(40),
+    @ParentComponentID nvarchar(50) = NULL,
+    @COO               nvarchar(50) = NULL,
+    @TIER              nvarchar(50) = NULL,
+    @Receipt_num       nvarchar(50) = NULL,
+    @MSL               nvarchar(50) = NULL,
+    @DESC              nvarchar(400) = NULL,
+    @Vendor            nvarchar(500) = NULL,
+    @DEV               int,
+	@Area            nvarchar(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    /* Receipt_num có chứa 'MSL' thì lấy làm MSL */
+    IF CHARINDEX('MSL', @Receipt_num, 1) > 0
+        SET @MSL = @Receipt_num;
+
+    DECLARE
+        @YWeek         nvarchar(20),
+        @MaxSN         int,
+        @SnStart       int,
+        @SnEnd         int,
+        @EX_datecode   date,
+        @ShelfLife     int,
+        @msllevel      nvarchar(50),
+        @Plusdate      date,
+        @ControlID     int,
+        @ControlID_WH  int,
+        @ControlID_Temp int;
+
+    SET @YWeek = dbo.[YearOfWeek](GETDATE());
+
+    BEGIN TRY
+        BEGIN TRAN;
+
+        /* 1) Cấp dải SN có khóa để tránh trùng tuần */
+        SELECT @MaxSN = MAX(EndSN)
+        FROM dbo.ComponentIDController WITH (UPDLOCK, HOLDLOCK)
+        WHERE YWeek = @YWeek;
+
+        IF @MaxSN IS NULL SET @MaxSN = 0;
+
+        SET @SnStart = @MaxSN + 1;
+        SET @SnEnd   = @MaxSN + @NoOfPackages;
+
+        IF @SnEnd > 65535
+        BEGIN
+            RAISERROR (N'ConponentID is over maxmiun range for this week', 16, 1);
+        END
+
+        /* 2) Use the shared ISO-week parser; reject invalid DateCode rather than substituting today. */
+        SET @EX_datecode = dbo.fn_ComponentID_ParseDateCode(@DateCode);
+        IF @EX_datecode IS NULL
+            THROW 51001, N'DateCode không hợp lệ. Dùng YYWW theo ISO week hoặc ngày yyyy-MM-dd / yyyymmdd.', 1;
+
+        /* 3) Lấy msllevel/shelflife từ linked server 1 lần */
+        SELECT TOP (1)
+            @msllevel  = msllevel,
+            @ShelfLife = TRY_CONVERT(int, shelflife)
+        FROM [172.16.1.26\UGHNSQL1].[WI].[dbo].[TblPNDetail]
+        WHERE UnigenPN = @UGPN
+          AND MfgPN    = @MfgPN
+        ORDER BY DateLog DESC;
+
+        /* Sửa điều kiện sai của code cũ: dùng OR sẽ luôn đúng */
+        IF (ISNULL(LTRIM(RTRIM(@msllevel)), N'') = N'')
+            SET @ShelfLife = 0;
+
+        IF @ShelfLife IS NULL OR @ShelfLife = 0
+            SET @Plusdate = DATEADD(DAY, 3600, @EX_datecode);
+        ELSE
+            SET @Plusdate = DATEADD(DAY, @ShelfLife, @EX_datecode);
+
+        /* 4) Chặn hết hạn nếu DEV=0 */
+        IF @DEV = 0
+        BEGIN
+            DECLARE @value int;
+            SELECT @value = DATEDIFF(DAY, GETDATE(), @Plusdate);
+            IF (@value <= 0)
+            BEGIN
+                RAISERROR (N'Kiểm tra lại datecode của PN này đã hết hạn', 16, 1);
+            END
+        END
+
+        /* 5) Insert ComponentIDController 1 lần */
+        INSERT INTO dbo.ComponentIDController
+        (
+            NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode,
+            DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,
+            TIER, Receipt_num, MSL, [Description], [VENDOR]
+        )
+        VALUES
+        (
+            @NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode,
+            @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID, @COO,
+            @TIER, @Receipt_num, @MSL, @DESC, @Vendor
+        );
+
+        SET @ControlID = SCOPE_IDENTITY();
+
+        /* 6) Insert full list vào ComponentID_tbl (backup detail) */
+        ;WITH N AS
+        (
+            SELECT TOP (@NoOfPackages)
+                   ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+            FROM sys.all_objects a
+            CROSS JOIN sys.all_objects b
+        ),
+        S AS
+        (
+            SELECT
+                n,
+                TSN = dbo.[ComponentID](@QtyPerPackage, @SnStart + n)
+            FROM N
+        )
+        INSERT INTO dbo.ComponentID_tbl (ComponentID, ControllID)
+        SELECT s.TSN, @ControlID
+        FROM S s
+        WHERE NOT EXISTS
+        (
+            SELECT 1
+            FROM dbo.ComponentID_tbl t
+            WHERE t.ControllID = @ControlID
+              AND t.ComponentID = s.TSN
+        );
+
+        /* 7) Insert ComponentIDController_WH 1 lần */
+        INSERT INTO dbo.ComponentIDController_WH
+        (
+            NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode,
+            DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,
+            TIER, Receipt_num, Ex_DateCode, DateExpire, OriginQty, MSL, [Description], [VENDOR],Area
+        )
+        VALUES
+        (
+            @NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode,
+            @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID, @COO,
+            @TIER, @Receipt_num, @EX_datecode, @Plusdate, @QtyPerPackage, @MSL, @DESC, @Vendor,@Area
+        );
+
+        SET @ControlID_WH = SCOPE_IDENTITY();
+
+        /* 8) Insert full list vào ComponentID_tbl_WH */
+        ;WITH N AS
+        (
+            SELECT TOP (@NoOfPackages)
+                   ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+            FROM sys.all_objects a
+            CROSS JOIN sys.all_objects b
+        ),
+        S AS
+        (
+            SELECT
+                n,
+                TSN = dbo.[ComponentID](@QtyPerPackage, @SnStart + n)
+            FROM N
+        )
+        INSERT INTO dbo.ComponentID_tbl_WH (ComponentID, ControllID)
+        SELECT s.TSN, @ControlID_WH
+        FROM S s
+        WHERE NOT EXISTS
+        (
+            SELECT 1
+            FROM dbo.ComponentID_tbl_WH t
+            WHERE t.ControllID = @ControlID_WH
+              AND t.ComponentID = s.TSN
+        );
+
+        /* 9) History/Return_Product: chỉ chạy khi ParentComponentID có giá trị */
+        IF (@ParentComponentID IS NOT NULL AND LTRIM(RTRIM(@ParentComponentID)) <> N'')
+        BEGIN
+            ;WITH N AS
+            (
+                SELECT TOP (@NoOfPackages)
+                       ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+                FROM sys.all_objects a
+                CROSS JOIN sys.all_objects b
+            ),
+            S AS
+            (
+                SELECT TSN = dbo.[ComponentID](@QtyPerPackage, @SnStart + n)
+                FROM N
+            )
+            INSERT INTO dbo.tblHistory_FromProduct
+            SELECT @ParentComponentID, s.TSN, @QtyPerPackage, GETDATE()
+            FROM S s;
+
+            ;WITH N AS
+            (
+                SELECT TOP (@NoOfPackages)
+                       ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+                FROM sys.all_objects a
+                CROSS JOIN sys.all_objects b
+            ),
+            S AS
+            (
+                SELECT TSN = dbo.[ComponentID](@QtyPerPackage, @SnStart + n)
+                FROM N
+            )
+            INSERT INTO dbo.tblReturn_Product
+            (
+                NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode,
+                DateCode, FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO,
+                TIER, Receipt_num, Ex_DateCode, DateExpire, OriginQty, MSL, [Description], [VENDOR],
+                ComponentID
+            )
+            SELECT
+                @NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode,
+                @DateCode, @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID, @COO,
+                @TIER, @Receipt_num, @EX_datecode, @Plusdate, @QtyPerPackage, @MSL, @DESC, @Vendor,
+                s.TSN
+            FROM S s;
+        END
+
+        /* 10) TEMP tables: giữ hành vi như code anh đang chạy */
+        DELETE dbo.Temp_ComponentIDController;
+        DELETE dbo.Temp_ComponentID;
+
+        INSERT INTO dbo.Temp_ComponentIDController
+        (
+            NoOfPackages, StartSN, EndSN, QtyPerPackage, PO, UGPN, MfgPN, Mfger, LotCode, DateCode,
+            FirmWareVersion, YWeek, UserName, StorageLoc, ParentComponentID, COO, TIER, Receipt_num,
+            MSL, [Description], [VENDOR]
+        )
+        VALUES
+        (
+            @NoOfPackages, @SnStart, @SnEnd, @QtyPerPackage, @PO, @UGPN, @MfgPN, @Mfger, @LotCode, @DateCode,
+            @FirmWareVersion, @YWeek, @UserName, @Loc, @ParentComponentID, @COO, @TIER, @Receipt_num,
+            @MSL, @DESC, @Vendor
+        );
+
+        SET @ControlID_Temp = SCOPE_IDENTITY();
+
+        ;WITH N AS
+        (
+            SELECT TOP (@NoOfPackages)
+                   ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+            FROM sys.all_objects a
+            CROSS JOIN sys.all_objects b
+        ),
+        S AS
+        (
+            SELECT TSN = dbo.[ComponentID](@QtyPerPackage, @SnStart + n)
+            FROM N
+        )
+        INSERT INTO dbo.Temp_ComponentID (ComponentID, ControllID)
+        SELECT s.TSN, @ControlID_Temp
+        FROM S s;
+
+        COMMIT;
+
+        /* 11) Output in label giữ nguyên format */
+        SELECT
+            t.ComponentID,
+            c.QtyPerPackage,
+            c.UGPN,
+            c.LotCode,
+            c.StorageLoc,
+            c.MfgPN,
+            c.DateCode,
+            c.TIER,
+            c.Receipt_num,
+            c.FirmWareVersion,
+            ISNULL(c.MSL,'') AS MSL,
+            c.[Description],
+            c.[VENDOR]
+        FROM dbo.Temp_ComponentID t
+        INNER JOIN dbo.Temp_ComponentIDController c
+            ON t.ControllID = c.ControlID
+        WHERE t.ControllID = @ControlID_Temp;
+
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+
+        DECLARE
+            @ErrMsg nvarchar(2048) = ERROR_MESSAGE(),
+            @ErrSev int = ERROR_SEVERITY(),
+            @ErrSta int = ERROR_STATE();
+
+        RAISERROR(@ErrMsg, @ErrSev, @ErrSta);
+        RETURN;
+    END CATCH
+END
+
+GO
+
 ALTER PROC [dbo].[p_InsertNewComponent2]
     @NoOfPackages       int,
     @QtyPerPackage      int,
