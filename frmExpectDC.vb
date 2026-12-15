@@ -5,7 +5,7 @@ Public Class frmExpectDC
     Dim controlID As String
     Public Sub hienthi(ByVal componentid As String)
 
-        connection = New SqlConnection(ModVar.Strconn_66)
+        connection = Datalayer.GetConnection()
         cmd = New SqlCommand("p_Getdatecode", connection)
         cmd.CommandType = System.Data.CommandType.StoredProcedure
         connection.Open()
@@ -68,7 +68,7 @@ Public Class frmExpectDC
         Try
             Dim controlValue As Integer
             If Not Integer.TryParse(lblID.Text.Trim(), controlValue) Then Throw New Exception("ControlID không hợp lệ.")
-            Using cn As New SqlConnection(ModVar.Strconn_66)
+            Using cn As Datalayer.GetConnection()
                 Using cmd As New SqlCommand("p_UpdateEffectiveDate", cn)
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.Parameters.Add("@d_effiective", SqlDbType.Date).Value = DateTimePicker1.Value.Date
@@ -89,7 +89,7 @@ Public Class frmExpectDC
 
         Public Sub hienthi_byDC_UGPN()
 
-        connection = New SqlConnection(ModVar.Strconn_66)
+        connection = Datalayer.GetConnection()
         cmd = New SqlCommand("p_Infor_DC_UGPN", connection)
         cmd.CommandType = System.Data.CommandType.StoredProcedure
         connection.Open()
@@ -133,7 +133,7 @@ Public Class frmExpectDC
                 Exit For
             Next
 
-            Using cn As New SqlConnection(ModVar.Strconn_66)
+            Using cn As Datalayer.GetConnection()
                 Using cmd As New SqlCommand("Get_date_expire_EXchange", cn)
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.Parameters.Add("@PN", SqlDbType.NVarChar, 100).Value = txtUGPN.Text.Trim()
@@ -221,7 +221,7 @@ Public Class frmExpectDC
                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Exit Sub
 
         Try
-            Using cn As New SqlConnection(ModVar.Strconn_66)
+            Using cn As Datalayer.GetConnection()
                 Using cmd As New SqlCommand("p_UpdateDeteEP_DateEx", cn)
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.CommandTimeout = 120
@@ -278,7 +278,7 @@ Public Class frmExpectDC
                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Exit Sub
 
         Try
-            Using cn As New SqlConnection(ModVar.Strconn_66)
+            Using cn As Datalayer.GetConnection()
                 Using cmd As New SqlCommand(procedureName, cn)
                     cmd.CommandType = CommandType.StoredProcedure
                     cmd.Parameters.Add("@date_expect", SqlDbType.Int).Value = days
