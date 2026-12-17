@@ -8,6 +8,9 @@ Public Class frmMain
 
         If Integer.Parse(Datalayer.Level) > 1 Then
             mnuDeleteComponent.Visible = True
+            Dim auditMenu As New ToolStripMenuItem("Data Change History")
+            AddHandler auditMenu.Click, AddressOf OpenAuditHistory
+            EnterComponentInfoToolStripMenuItem.DropDownItems.Add(auditMenu)
         Else
             mnuDeleteComponent.Visible = False
         End If
@@ -15,6 +18,13 @@ Public Class frmMain
 
 
 
+    End Sub
+
+    Private Sub OpenAuditHistory(sender As Object, e As EventArgs)
+        Dim level As Integer
+        If Not Integer.TryParse(Datalayer.Level, level) OrElse level <= 1 Then Return
+        Dim history As New frmAuditHistory With {.MdiParent = Me}
+        history.Show()
     End Sub
 
     Private Sub ReprintComponentIDToolStripMenuItem_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles ReprintComponentIDToolStripMenuItem.Click

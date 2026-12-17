@@ -94,7 +94,7 @@ Public Class frmUpdateMRB
         End If
 
         Try
-            Using cn As New SqlConnection(Datalayer.GetConnection.ConnectionString)
+            Using cn As SqlConnection = Datalayer.GetConnection()
                 Using cmd As New SqlCommand("dbo.p_GetInforComponetID_ByList", cn)
                     cmd.CommandType = CommandType.StoredProcedure
 
@@ -160,9 +160,11 @@ Public Class frmUpdateMRB
                             MessageBoxIcon.Question)
 
         If result <> DialogResult.Yes Then Exit Sub
+        Dim auditReason As String = "Update MRB status for selected ComponentID list."
+        Dim changeConfirmed As Boolean = False
 
         Try
-            Using cn As New SqlConnection(Datalayer.GetConnection.ConnectionString)
+            Using cn As SqlConnection = Datalayer.GetConnection()
                 Using cmd As New SqlCommand("dbo.p_UpdateComponentID_MRB_ByList", cn)
                     cmd.CommandType = CommandType.StoredProcedure
 
@@ -175,13 +177,18 @@ Public Class frmUpdateMRB
                     cmd.Parameters.Add("@UserName", SqlDbType.NVarChar, 50).Value = user.Trim()
 
                     cn.Open()
+                    Datalayer.SetOperationReason(cn, auditReason)
                     cmd.ExecuteNonQuery()
+                    changeConfirmed = True
                 End Using
             End Using
 
             MessageBox.Show("Update MRB thành công và đã lưu lịch sử!", "OK", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
         Catch ex As Exception
+            If Not changeConfirmed AndAlso Not Datalayer.TryRecordAuditFailure("Update MRB list", auditReason, ex) Then
+                MessageBox.Show("Failure audit could not be saved.")
+            End If
             MessageBox.Show(ex.Message, "SQL Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub

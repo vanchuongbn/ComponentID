@@ -26,7 +26,7 @@ Public Class Datalayer
             'Dim connectionString As String _
             ' = "Data Source=(local);Initial Catalog=UnigenTrax;Persist Security Info=True;User ID=sa;Password=p@ssw0rd"
             ' ''    = "Data Source=192.168.1.70;Initial Catalog=UnigenTrax;User ID=UnigenTrax;Password=Trax123; " 'providerName = System.Data.SqlClient"
-            Return New SqlConnection(connectionString)
+            Return CreateAuditedConnection(connectionString)
 
         Catch ex As Exception
             System.Windows.Forms.MessageBox.Show(ex.ToString())
@@ -35,10 +35,122 @@ Public Class Datalayer
 
     End Function
 
+
+    ' All UnigenTrax connections carry the authenticated ComponentID operator context.
+    ' SQL DML audit triggers read these values from SESSION_CONTEXT.
+    <ThreadStatic>
+    Private Shared currentAuditReason As String
+    <ThreadStatic>
+    Private Shared currentAuditCorrelation As String
+
+    Public Shared Function BeginAuditOperation(reason As String) As IDisposable
+        If String.IsNullOrWhiteSpace(reason) OrElse reason.Length > 400 Then Throw New ArgumentException("Invalid audit reason.")
+        Return New AuditOperationScope(reason.Trim())
+    End Function
+
+    Private NotInheritable Class AuditOperationScope
+        Implements IDisposable
+        Private ReadOnly previousReason As String
+        Private ReadOnly previousCorrelation As String
+        Private disposed As Boolean
+
+        Public Sub New(reason As String)
+            previousReason = currentAuditReason
+            previousCorrelation = currentAuditCorrelation
+            currentAuditReason = reason
+            currentAuditCorrelation = Guid.NewGuid().ToString("D")
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If disposed Then Return
+            currentAuditReason = previousReason
+            currentAuditCorrelation = previousCorrelation
+            disposed = True
+        End Sub
+    End Class
+
+    Public Shared Sub SetOperationReason(cn As SqlConnection, reason As String)
+        If String.IsNullOrWhiteSpace(reason) OrElse reason.Length > 400 Then
+            Throw New ArgumentException("Audit reason must contain 1 to 400 characters.")
+        End If
+        Using cmd As New SqlCommand("EXEC sys.sp_set_session_context @key=N'ComponentID.Reason', @value=@Reason;", cn)
+            cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason.Trim()
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Public Shared Function TryRecordAuditFailure(actionName As String, reason As String, ex As Exception) As Boolean
+        Try
+            Using cn As SqlConnection = GetConnection()
+                Using cmd As New SqlCommand("dbo.p_ComponentID_AuditFailure_Write", cn)
+                    cmd.CommandType = CommandType.StoredProcedure
+                    cmd.CommandTimeout = 10
+                    cmd.Parameters.Add("@ActionName", SqlDbType.NVarChar, 128).Value = actionName
+                    cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = If(reason Is Nothing, If(currentAuditReason Is Nothing, CType(DBNull.Value, Object), CType(currentAuditReason, Object)), CType(reason, Object))
+                    Dim sqlError As SqlException = TryCast(ex, SqlException)
+                    cmd.Parameters.Add("@ErrorNumber", SqlDbType.Int).Value = If(sqlError Is Nothing, CType(DBNull.Value, Object), CType(sqlError.Number, Object))
+                    cn.Open()
+                    cmd.ExecuteNonQuery()
+                End Using
+            End Using
+            Return True
+        Catch
+            Return False
+        End Try
+    End Function
+
+    Public Shared Function CreateAuditedConnection(ByVal connectionString As String) As SqlConnection
+        If String.IsNullOrWhiteSpace(connectionString) Then
+            Throw New ArgumentException("Connection string không được để trống.", NameOf(connectionString))
+        End If
+
+        Dim builder As New SqlConnectionStringBuilder(connectionString)
+        If String.IsNullOrWhiteSpace(builder.ApplicationName) OrElse
+           builder.ApplicationName = ".Net SqlClient Data Provider" Then
+            builder.ApplicationName = "ComponentID"
+        End If
+
+        Dim cn As New SqlConnection(builder.ConnectionString)
+        AddHandler cn.StateChange, AddressOf ApplyComponentIDAuditContext
+        Return cn
+    End Function
+
+    Private Shared Sub ApplyComponentIDAuditContext(ByVal sender As Object, ByVal e As StateChangeEventArgs)
+        If e.CurrentState <> ConnectionState.Open Then Return
+
+        Dim cn As SqlConnection = TryCast(sender, SqlConnection)
+        If cn Is Nothing Then Return
+
+        Dim actor As String = If(String.IsNullOrWhiteSpace(LoginName),
+                                 Environment.UserName,
+                                 LoginName.Trim())
+        Dim moduleName As String = "ComponentID WinForms"
+        Dim activeForm As System.Windows.Forms.Form = System.Windows.Forms.Form.ActiveForm
+        If activeForm IsNot Nothing Then moduleName = activeForm.Name
+
+        Dim contextSql As String = String.Join(Environment.NewLine, New String() {
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.Actor', @value=@Actor;",
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.Module', @value=@ModuleName;",
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.Reason', @value=@Reason;",
+            "EXEC sys.sp_set_session_context @key=N'ComponentID.CorrelationId', @value=@CorrelationId;"
+        })
+
+        Using cmd As New SqlCommand(contextSql, cn)
+            cmd.CommandType = CommandType.Text
+            cmd.CommandTimeout = 15
+            cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor
+            cmd.Parameters.Add("@ModuleName", SqlDbType.NVarChar, 128).Value = moduleName
+            cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value =
+                If(currentAuditReason, "Legacy UI operation; inspect before/after snapshots for exact field changes.")
+            cmd.Parameters.Add("@CorrelationId", SqlDbType.NVarChar, 36).Value = If(currentAuditCorrelation, Guid.NewGuid().ToString("D"))
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
+
     Public Username As String = "None"
 
     Public Shared Function getDataset(ByVal [select] As String) As DataSet
-        Using conn As SqlConnection = New SqlConnection(GetConnection.ConnectionString)
+        Using conn As SqlConnection = GetConnection()
             Dim da As SqlDataAdapter = New SqlDataAdapter([select], conn)
             Dim ds As DataSet = New DataSet()
             da.Fill(ds)
@@ -49,7 +161,7 @@ Public Class Datalayer
     Public Shared Function DataTable_Sql(ByVal sql As String) As DataTable
         Try
 
-            Using conn As SqlConnection = New SqlConnection(GetConnection.ConnectionString)
+            Using conn As SqlConnection = GetConnection()
 
                 Using dap As SqlDataAdapter = New SqlDataAdapter(sql, conn)
 
@@ -71,9 +183,7 @@ Public Class Datalayer
     Public Function PopulateForm(ByVal Ten_Thu_tuc As String) As SqlDataReader
         Dim SqlDr As SqlDataReader
         Try
-            Dim SqlConn As SqlConnection = New SqlConnection
-
-            SqlConn.ConnectionString = Strconn_66
+            Dim SqlConn As SqlConnection = CreateAuditedConnection(Strconn_66)
             SqlConn.Open()
             Dim Sqlcmd As SqlCommand = New SqlCommand("" & Ten_Thu_tuc & "", SqlConn)
             SqlDr = Sqlcmd.ExecuteReader

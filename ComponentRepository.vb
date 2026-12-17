@@ -19,14 +19,14 @@ Public Class ComponentRepository
     End Sub
 
     Public Function TestConnection() As Boolean
-        Using connection As New SqlConnection(_connectionString)
+        Using connection As SqlConnection = Datalayer.CreateAuditedConnection(_connectionString)
             connection.Open()
             Return connection.State = ConnectionState.Open
         End Using
     End Function
 
     Public Function UgpnExists(ugpn As String) As Boolean
-        Using connection As New SqlConnection(_connectionString)
+        Using connection As SqlConnection = Datalayer.CreateAuditedConnection(_connectionString)
             Using command As New SqlCommand("dbo.SP_ComponentLocation_CheckUGPN_WH", connection)
                 command.CommandType = CommandType.StoredProcedure
                 command.Parameters.Add("@UGPN", SqlDbType.NVarChar, 40).Value = ugpn.Trim()
@@ -38,7 +38,7 @@ Public Class ComponentRepository
     End Function
 
     Public Function FindByComponentId(componentId As String) As ComponentItem
-        Using connection As New SqlConnection(_connectionString)
+        Using connection As SqlConnection = Datalayer.CreateAuditedConnection(_connectionString)
             Using command As New SqlCommand("dbo.SP_ComponentLocation_GetComponent_WH", connection)
                 command.CommandType = CommandType.StoredProcedure
                 command.Parameters.Add("@ComponentID", SqlDbType.NVarChar, 50).Value = componentId.Trim()
@@ -79,7 +79,7 @@ Public Class ComponentRepository
             componentTable.Rows.Add(item.ComponentId)
         Next
 
-        Using connection As New SqlConnection(_connectionString)
+        Using connection As SqlConnection = Datalayer.CreateAuditedConnection(_connectionString)
             Using command As New SqlCommand("dbo.SP_ComponentLocation_Transfer_WH", connection)
                 command.CommandType = CommandType.StoredProcedure
                 command.CommandTimeout = 120

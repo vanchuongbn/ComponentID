@@ -452,7 +452,7 @@ Public Class frmCheckFIFO
         searchFIFO(txtComponentID.Text.Trim(), txtUGPN_.Text.Trim(), fromDate, toDate)
         'searchFIFO(txtComponentID.Text.Trim, txtUGPN_.Text.Trim)
     End Sub
-    Public Function UpdateStorageLoc(componentId As String, ugpn As String, storageLoc As String, userName As String) As Integer
+    Public Function UpdateStorageLoc(componentId As String, ugpn As String, storageLoc As String, userName As String, Optional auditReason As String = Nothing) As Integer
         Dim ToDbNull As Func(Of String, Object) =
         Function(s As String) If(String.IsNullOrWhiteSpace(s), DBNull.Value, CType(s.Trim(), Object))
 
@@ -470,9 +470,10 @@ Public Class frmCheckFIFO
 
                 ' optional
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 200).Value =
-                CType("Update StorageLoc by user action", Object)
+                CType(auditReason, Object)
 
                 cn.Open()
+                Datalayer.SetOperationReason(cn, auditReason)
                 Dim obj As Object = cmd.ExecuteScalar()
                 Return If(obj Is Nothing OrElse obj Is DBNull.Value, 0, Convert.ToInt32(obj))
             End Using
@@ -494,7 +495,14 @@ Public Class frmCheckFIFO
             Dim loc As String = txtLoc.Text
             Dim user As String = Datalayer.LoginName
 
-            Dim n As Integer = UpdateStorageLoc(compId, ugpn, loc, user)
+            Dim auditReason As String = "Update ComponentID storage location from FIFO screen."
+            Dim n As Integer
+            Try
+                n = UpdateStorageLoc(compId, ugpn, loc, user, auditReason)
+            Catch ex As Exception
+                If Not Datalayer.TryRecordAuditFailure("Update StorageLoc", auditReason, ex) Then MessageBox.Show("Failure audit could not be saved.")
+                Throw
+            End Try
             MessageBox.Show($"Updated: {n} row(s).", "UPDATE", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
         Catch ex As Exception
@@ -527,7 +535,7 @@ Public Class frmCheckFIFO
     Private Sub LoadDetailByDateCode(ByVal componentID As String, ByVal ugpn As String, ByVal dateCode As String)
         Dim dt As New DataTable()
 
-        Using cn As SqlConnection = Datalayer.GetConnection,
+        Using cn As SqlConnection = Datalayer.GetConnection(),
           cmd As New SqlCommand("p_CheckFIFO_ByDateCode_Detail", cn)
 
             cmd.CommandType = CommandType.StoredProcedure
@@ -674,6 +682,7 @@ Public Class frmCheckFIFO
         "Thao tác này sẽ:" & Environment.NewLine &
         "- Tính lại Ex_DateCode / DateExpire" & Environment.NewLine &
         "- Ghi LOG lịch sử" & Environment.NewLine &
+        "- Bỏ qua các linh kiện có lịch sử yêu cầu khách hàng" & Environment.NewLine &
         "- Có transaction (có thể rollback nếu lỗi)" & Environment.NewLine & Environment.NewLine &
         $"ComponentID: {If(comp, "(Không nhập)")}" & Environment.NewLine &
         $"UGPN: {If(u, "(Không nhập)")}" & Environment.NewLine & Environment.NewLine &
@@ -687,7 +696,9 @@ Public Class frmCheckFIFO
         End If
 
         ' ===== 3) Gọi SP và lấy RowsUpdated =====
+        Dim auditReason As String = "Recalculate ComponentID Ex_DateCode and DateExpire from FIFO screen."
         Dim rowsUpdated As Integer = 0
+        Dim rowsSkippedCustomerHistory As Integer = 0
 
         Try
             Using cn As SqlConnection = Datalayer.GetConnection(),
@@ -703,33 +714,42 @@ Public Class frmCheckFIFO
                 If(u Is Nothing, CType(DBNull.Value, Object), u)
 
                 ' Audit user: ưu tiên user trong app nếu có
-                Dim updateBy As String = Environment.UserName
+                Dim updateBy As String = If(String.IsNullOrWhiteSpace(Datalayer.LoginName), Environment.UserName, Datalayer.LoginName.Trim())
                 ' Nếu anh có lblUser:
                 ' updateBy = If(String.IsNullOrWhiteSpace(lblUser.Text), Environment.UserName, lblUser.Text.Trim())
 
                 cmd.Parameters.Add("@UpdateBy", SqlDbType.NVarChar, 50).Value = updateBy
 
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 200).Value =
-                "Recalculate DateExpire by manual request"
+                auditReason
 
                 cn.Open()
+                Datalayer.SetOperationReason(cn, auditReason)
 
-                ' SP có SELECT RowsUpdated cuối cùng -> dùng ExecuteScalar để lấy đúng số dòng update
-                Dim obj As Object = cmd.ExecuteScalar()
+                ' SP trả về số dòng cập nhật và số dòng được bảo vệ bởi lịch sử khách hàng.
+                Using rd As SqlDataReader = cmd.ExecuteReader()
+                    If rd.Read() Then
+                        rowsUpdated = Convert.ToInt32(rd("RowsUpdated"))
+                        rowsSkippedCustomerHistory = Convert.ToInt32(rd("RowsSkippedCustomerHistory"))
+                    End If
+                End Using
                 cn.Close()
-
-                rowsUpdated = If(obj Is Nothing OrElse obj Is DBNull.Value, 0, Convert.ToInt32(obj))
             End Using
 
             MessageBox.Show("Cập nhật DateExpire hoàn tất." & Environment.NewLine &
-                        $"Số dòng cập nhật: {rowsUpdated}",
+                        $"Số dòng cập nhật: {rowsUpdated}" & Environment.NewLine &
+                        $"Bỏ qua do có lịch sử khách hàng: {rowsSkippedCustomerHistory}",
                         "Success",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information)
 
-            ' ===== 4) (Tuỳ chọn) Refresh lại grid sau khi update =====
-            ' Nếu anh muốn tự reload:
-            ' btnSearch.PerformClick()
+            ' Reload the same search after the committed update.
+            RunFIFO(txtComponentID.Text.Trim(),
+                    txtUGPN_.Text.Trim(),
+                    GetFromDate(),
+                    GetToDate(),
+                    "NONE",
+                    Nothing)
 
         Catch ex As SqlException
             MessageBox.Show("Lỗi SQL khi cập nhật DateExpire:" & Environment.NewLine & ex.Message,

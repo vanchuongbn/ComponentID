@@ -24,7 +24,7 @@ Public Class localdata
 
     End Function
     Public Shared Function getDataset(ByVal [select] As String) As DataSet
-        Using conn As SqlConnection = New SqlConnection(ModVar.Strconn_66)
+        Using conn As SqlConnection = Datalayer.CreateAuditedConnection(ModVar.Strconn_66)
             Dim da As SqlDataAdapter = New SqlDataAdapter([select], conn)
             Dim ds As DataSet = New DataSet()
             da.Fill(ds)
@@ -35,7 +35,7 @@ Public Class localdata
     Public Shared Function DataTable_Sql(ByVal sql As String) As DataTable
         Try
 
-            Using conn As SqlConnection = New SqlConnection(ModVar.Strconn_66)
+            Using conn As SqlConnection = Datalayer.CreateAuditedConnection(ModVar.Strconn_66)
 
                 Using dap As SqlDataAdapter = New SqlDataAdapter(sql, conn)
 

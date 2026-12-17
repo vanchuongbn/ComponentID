@@ -23,8 +23,7 @@ Public Class frmCheckOverdateCode
         ConnSQL.Close()
     End Function
     Private Sub load_combo()
-        Me.ConnSQL = New SqlConnection
-        Me.ConnSQL.ConnectionString = Strconn
+        Me.ConnSQL = New SqlConnection(Strconn)
         Me.ConnSQL.Open()
       
 
@@ -46,62 +45,53 @@ Public Class frmCheckOverdateCode
 
     End Sub
     Public Sub find()
+        dgv.DataSource = Nothing
+        lbltotal.Text = "Total:0"
         Try
+            Dim sl As String = "SELECT dbo.ComponentID_tbl_WH.ComponentID, dbo.ComponentIDController_WH.UGPN,dbo.ComponentIDController_WH.DateRevc, dbo.ComponentIDController_WH.MfgPN,dbo.ComponentIDController_WH.DateCode,"
+            sl += " dbo.ComponentIDController_WH.Ex_DateCode, dbo.ComponentIDController_WH.DateExpire, dbo.ComponentIDController_WH.OriginQty,  dbo.ComponentIDController_WH.QtyPerPackage,dbo.ComponentIDController_WH.StorageLoc, "
+            sl += " dbo.ComponentID_tbl_WH.ControllID, dbo.ComponentIDController_WH.StartSN, dbo.ComponentIDController_WH.NoOfPackages, dbo.ComponentIDController_WH.EndSN, "
+            sl += " dbo.ComponentIDController_WH.PO,dbo.ComponentIDController_WH.Mfger,dbo.ComponentIDController_WH.LotCode, "
+            sl += " dbo.ComponentIDController_WH.FirmWareVersion, dbo.ComponentIDController_WH.UserName, "
+            sl += " dbo.ComponentIDController_WH.YWeek, dbo.ComponentIDController_WH.TempID, dbo.ComponentIDController_WH.MSL,"
+            sl += " dbo.ComponentIDController_WH.ParentComponentID, dbo.ComponentIDController_WH.COO, dbo.ComponentIDController_WH.TIER, dbo.ComponentIDController_WH.Receipt_num"
+            sl += " FROM dbo.ComponentID_tbl_WH INNER JOIN dbo.ComponentIDController_WH ON dbo.ComponentID_tbl_WH.ControllID = dbo.ComponentIDController_WH.ControlID WHERE dbo.ComponentIDController_WH.OriginQty <> 0 AND (dbo.ComponentIDController_WH.MRB = 0 OR dbo.ComponentIDController_WH.MRB IS NULL) "
+            Using conn As SqlConnection = Datalayer.GetConnection()
+                Using cmd As New SqlCommand(sl, conn)
+                    ' Preserve the existing all-disabled / filter-priority behavior.
+                    If Not (chkdate.Checked AndAlso chkUGPN.Checked AndAlso chkMFGPN.Checked AndAlso chkMSL.Checked) Then
+                        If txtUGPN.Text.Trim() <> "" Then
+                            sl &= " AND dbo.ComponentIDController_WH.UGPN = @UGPN"
+                            cmd.Parameters.Add("@UGPN", SqlDbType.NVarChar).Value = txtUGPN.Text.Trim()
+                        ElseIf txtMFG.Text.Trim() <> "" Then
+                            sl &= " AND dbo.ComponentIDController_WH.MfgPN = @MfgPN"
+                            cmd.Parameters.Add("@MfgPN", SqlDbType.NVarChar).Value = txtMFG.Text.Trim()
+                        ElseIf cmbMsl.Text.Trim() <> "" Then
+                            sl &= " AND dbo.ComponentIDController_WH.MSL = @MSL"
+                            cmd.Parameters.Add("@MSL", SqlDbType.NVarChar).Value = cmbMsl.Text.Trim()
+                        End If
+                        sl &= " AND dbo.ComponentIDController_WH.DateExpire < @CutoffDate"
+                        cmd.Parameters.Add("@CutoffDate", SqlDbType.Date).Value = DateTimePicker1.Value.Date
+                        sl &= " ORDER BY dbo.ComponentIDController_WH.DateExpire ASC"
+                    End If
+                    cmd.CommandText = sl
 
-            If chkdate.Checked = True And chkUGPN.Checked = True And chkMFGPN.Checked = True And chkMSL.Checked = True Then
-                Dim a As String = Convert.ToDateTime(DateTimePicker1.Text).ToString("MM/dd/yyyy")
-                'Dim b As String = Convert.ToDateTime(dapto.Text).ToString("MM/dd/yyyy")
-                Dim sl As String = "SELECT dbo.ComponentID_tbl_WH.ComponentID, dbo.ComponentIDController_WH.UGPN,dbo.ComponentIDController_WH.DateRevc, dbo.ComponentIDController_WH.MfgPN,dbo.ComponentIDController_WH.DateCode,"
-                sl += " dbo.ComponentIDController_WH.Ex_DateCode, dbo.ComponentIDController_WH.DateExpire, dbo.ComponentIDController_WH.OriginQty,  dbo.ComponentIDController_WH.QtyPerPackage,dbo.ComponentIDController_WH.StorageLoc, "
-                sl += " dbo.ComponentID_tbl_WH.ControllID, dbo.ComponentIDController_WH.StartSN, dbo.ComponentIDController_WH.NoOfPackages, dbo.ComponentIDController_WH.EndSN, "
-                sl += " dbo.ComponentIDController_WH.PO,dbo.ComponentIDController_WH.Mfger,dbo.ComponentIDController_WH.LotCode, "
-                sl += " dbo.ComponentIDController_WH.FirmWareVersion, dbo.ComponentIDController_WH.UserName, "
-                sl += " dbo.ComponentIDController_WH.YWeek, dbo.ComponentIDController_WH.TempID, dbo.ComponentIDController_WH.MSL,"
-                sl += " dbo.ComponentIDController_WH.ParentComponentID, dbo.ComponentIDController_WH.COO, dbo.ComponentIDController_WH.TIER, dbo.ComponentIDController_WH.Receipt_num"
-                sl += " FROM dbo.ComponentID_tbl_WH INNER JOIN dbo.ComponentIDController_WH ON dbo.ComponentID_tbl_WH.ControllID = dbo.ComponentIDController_WH.ControlID where  ComponentIDController_WH.OriginQty !=0 "
-                Dim ds As DataSet = Datalayer.getDataset(sl)
-                Dim dt As DataTable = Datalayer.DataTable_Sql(sl)
-                dgv.DataSource = ds.Tables(0)
-                dgv.Refresh()
-                lbltotal.Text = "Total:" & dt.Rows.Count.ToString()
-
-            Else
-
-                Dim a As String = Convert.ToDateTime(DateTimePicker1.Text).ToString("MM/dd/yyyy")
-                'Dim b As String = Convert.ToDateTime(dapto.Text).ToString("MM/dd/yyyy")
-                Dim sl As String = "SELECT dbo.ComponentID_tbl_WH.ComponentID, dbo.ComponentIDController_WH.UGPN,dbo.ComponentIDController_WH.DateRevc, dbo.ComponentIDController_WH.MfgPN,dbo.ComponentIDController_WH.DateCode,"
-                sl += " dbo.ComponentIDController_WH.Ex_DateCode, dbo.ComponentIDController_WH.DateExpire, dbo.ComponentIDController_WH.OriginQty,  dbo.ComponentIDController_WH.QtyPerPackage,dbo.ComponentIDController_WH.StorageLoc, "
-                sl += " dbo.ComponentID_tbl_WH.ControllID, dbo.ComponentIDController_WH.StartSN, dbo.ComponentIDController_WH.NoOfPackages, dbo.ComponentIDController_WH.EndSN, "
-                sl += " dbo.ComponentIDController_WH.PO,dbo.ComponentIDController_WH.Mfger,dbo.ComponentIDController_WH.LotCode, "
-                sl += " dbo.ComponentIDController_WH.FirmWareVersion, dbo.ComponentIDController_WH.UserName, "
-                sl += " dbo.ComponentIDController_WH.YWeek, dbo.ComponentIDController_WH.TempID, dbo.ComponentIDController_WH.MSL,"
-                sl += " dbo.ComponentIDController_WH.ParentComponentID, dbo.ComponentIDController_WH.COO, dbo.ComponentIDController_WH.TIER, dbo.ComponentIDController_WH.Receipt_num"
-                sl += " FROM dbo.ComponentID_tbl_WH INNER JOIN dbo.ComponentIDController_WH ON dbo.ComponentID_tbl_WH.ControllID = dbo.ComponentIDController_WH.ControlID where  ComponentIDController_WH.OriginQty !=0 "
-
-
-                If (txtUGPN.Text.Trim() <> String.Empty) Or (txtUGPN.Text.Trim <> "") Then
-                    sl += " and dbo.ComponentIDController_WH.UGPN='" & txtUGPN.Text.Trim() & "' "
-                ElseIf (txtMFG.Text.Trim() <> String.Empty) Or (txtMFG.Text.Trim <> "") Then
-                    sl += " and dbo.ComponentIDController_WH.MfgPN='" & txtMFG.Text.Trim() & "' "
-                    'ElseIf (DateTimePicker1.Text.Trim() <> String.Empty) Or (DateTimePicker1.Text.Trim <> "") Then
-                ElseIf (cmbMsl.Text.Trim <> String.Empty) Then
-                    sl += " and dbo.ComponentIDController_WH.MSL='" & cmbMsl.Text.Trim() & "' "
-                End If
-                sl += " and DATEDIFF(DAY, '" + a + "',dbo.ComponentIDController_WH.DateExpire) < 0 "
-                sl += " order by dbo.ComponentIDController_WH.DateExpire asc"
-
-                Dim ds As DataSet = Datalayer.getDataset(sl)
-                Dim dt As DataTable = Datalayer.DataTable_Sql(sl)
-                dgv.DataSource = ds.Tables(0)
-                dgv.Refresh()
-                lbltotal.Text = "Total:" & dt.Rows.Count.ToString()
-            End If
-
-
-        Catch __unusedException1__ As Exception
-            MessageBox.Show(__unusedException1__.Message)
+                    Using adap As New SqlDataAdapter(cmd)
+                        Dim dt As New DataTable()
+                        adap.Fill(dt)
+                        dgv.DataSource = dt
+                        dgv.Refresh()
+                        lbltotal.Text = "Total:" & dt.Rows.Count.ToString()
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            dgv.DataSource = Nothing
+            lbltotal.Text = "Total:0"
+            MessageBox.Show(ex.Message)
         End Try
     End Sub
+
     Public Sub chk()
 
         If chkdate.Checked = True Then
