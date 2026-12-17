@@ -8,33 +8,16 @@ Public Class frm_CheckCurrent_MRB
 
     Private Sub btn_Search_Click(sender As Object, e As EventArgs) Handles btn_Search.Click
         Dim str_Query As String = "
-            select UGPN, MfgPN, Mfger, PO, LotCode, DateCode, UserName, DateRevc, StorageLoc, ParentComponentID,
-            DateExpire, OriginQty as Remain_Qty, MSL, Description, VENDOR, CreatedDate
-            from ComponentIDController_WH
-            where ComponentIDController_WH.MRB = 1 and ComponentIDController_WH.OriginQty > 0"
-        If txt_ComponentID.Text.Trim = "" And txt_ugpn.Text.Trim = "" Then
-            str_Query = "
-            select UGPN, MfgPN, Mfger, PO, LotCode, DateCode, UserName, DateRevc, StorageLoc, ParentComponentID,
-            DateExpire, OriginQty as Remain_Qty, MSL, Description, VENDOR, CreatedDate
-            from ComponentIDController_WH
-            where ComponentIDController_WH.MRB = 1 and ComponentIDController_WH.OriginQty > 0"
-        ElseIf txt_ugpn.Text.Trim <> "" And txt_ComponentID.Text.Trim = "" Then
-            str_Query = "
-            select UGPN, MfgPN, Mfger, PO, LotCode, DateCode, UserName, DateRevc, StorageLoc, ParentComponentID,
-            DateExpire, OriginQty as Remain_Qty, MSL, Description, VENDOR, CreatedDate
-            from ComponentIDController_WH
-            where ComponentIDController_WH.MRB = 1 and ComponentIDController_WH.OriginQty > 0 and UGPN = @UGPN"
-        Else
-            str_Query = "
-            select  a.UGPN,b.ComponentID,a.MfgPN, Mfger, PO, LotCode, DateCode, UserName, DateRevc, StorageLoc, ParentComponentID,
-                DateExpire, OriginQty as Remain_Qty, MSL, Description, VENDOR, a.CreatedDate
-                from ComponentIDController_WH as a										--- a: ComponentIDController_WH
-                inner join ComponentID_tbl_WH as b										--- b: ComponentID_tbl_WH
-	                on a.ControlID = b.ControllID
-                where a.MRB = 1 and a.OriginQty > 0
-                and a.UGPN = @UGPN
-                and b.ComponentID = @ComponentID"
-        End If
+            SELECT b.ComponentID, a.UGPN, a.MfgPN, a.Mfger, a.PO, a.LotCode, a.DateCode, a.UserName,
+                a.DateRevc, a.StorageLoc, a.ParentComponentID, a.DateExpire, a.OriginQty AS Remain_Qty,
+                a.MSL, a.Description, a.VENDOR, a.CreatedDate
+            FROM dbo.ComponentIDController_WH AS a
+            LEFT JOIN dbo.ComponentID_tbl_WH AS b ON a.ControlID = b.ControllID
+            WHERE a.MRB = 1 AND a.OriginQty > 0"
+        ' Keep MRB controller rows visible even if their ComponentID mapping is missing.
+        If txt_ugpn.Text.Trim() <> "" Then str_Query &= " AND a.UGPN = @UGPN"
+        If txt_ComponentID.Text.Trim() <> "" Then str_Query &= " AND b.ComponentID = @ComponentID"
+
         Try
             Using conn As SqlConnection = Datalayer.GetConnection()
                 conn.Open()
@@ -45,11 +28,14 @@ Public Class frm_CheckCurrent_MRB
                         Dim dt As New DataTable()
                         adap.Fill(dt)
                         DataGridView1.DataSource = dt
+                        DataGridView1.Columns("ComponentID").Width = 160
                         lbl_Total.Text = dt.Rows.Count.ToString()
                     End Using
                 End Using
             End Using
         Catch ex As Exception
+            DataGridView1.DataSource = Nothing
+            lbl_Total.Text = "0"
             MessageBox.Show(ex.ToString())
         End Try
 
