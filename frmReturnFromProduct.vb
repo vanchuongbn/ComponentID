@@ -14,6 +14,159 @@ Public Class frmReturnFromProduct
     Dim cmd As SqlCommand
 
     Dim User_public as String=""
+
+    ' DEV MSL selection is local to this form; the shared WI procedure is unchanged.
+    Private devMslCombo As ComboBox
+    Private loadedComponent As String = ""
+    Private loadedOriginalMsl As String = ""
+    Private devMslPn As String = ""
+    Private devMslMfgPn As String = ""
+    Private devMslWiDefault As String = ""
+
+    Private Function UseDevMslSelection() As Boolean
+        Return chkDEV.Checked AndAlso radpcb.Checked
+    End Function
+
+    Private Sub InitDevMslCombo()
+        If devMslCombo IsNot Nothing Then Return
+        devMslCombo = New ComboBox()
+        devMslCombo.Name = "cboReturnDevMSL"
+        devMslCombo.DropDownStyle = ComboBoxStyle.DropDownList
+        devMslCombo.Font = txtMSL.Font
+        devMslCombo.Anchor = txtMSL.Anchor
+        devMslCombo.Location = txtMSL.Location
+        devMslCombo.Width = txtMSL.Width
+        devMslCombo.TabIndex = txtMSL.TabIndex
+        devMslCombo.Visible = False
+        txtMSL.Parent.Controls.Add(devMslCombo)
+        devMslCombo.BringToFront()
+        AddHandler devMslCombo.SelectedIndexChanged, AddressOf DevMslSelectionChanged
+    End Sub
+
+    Private Sub DevMslSelectionChanged(sender As Object, e As EventArgs)
+        If UseDevMslSelection() Then
+            txtMSL.Text = If(devMslCombo.SelectedItem Is Nothing, "", CStr(devMslCombo.SelectedItem))
+        End If
+    End Sub
+
+    Private Sub ResetDevMslChoice()
+        devMslPn = ""
+        devMslMfgPn = ""
+        devMslWiDefault = ""
+        If devMslCombo Is Nothing Then Return
+        devMslCombo.Items.Clear()
+        devMslCombo.Enabled = False
+        If UseDevMslSelection() Then txtMSL.Text = ""
+    End Sub
+
+    Private Function CanonicalDevMsl(value As String) As String
+        Select Case If(value, "").Trim().ToUpperInvariant().Replace(" ", "")
+            Case "MSL1", "1" : Return "MSL 1"
+            Case "MSL2", "2" : Return "MSL 2"
+            Case "MSL2A", "2A" : Return "MSL 2a"
+            Case "MSL3", "3" : Return "MSL 3"
+            Case "MSL4", "4" : Return "MSL 4"
+            Case "MSL5", "5" : Return "MSL 5"
+            Case "MSL5A", "5A" : Return "MSL 5a"
+            Case "MSL6", "6" : Return "MSL 6"
+            Case Else : Return ""
+        End Select
+    End Function
+
+    Private Function LoadDevMslChoices() As Boolean
+        InitDevMslCombo()
+        ResetDevMslChoice()
+        devMslCombo.Visible = True
+        txtMSL.Visible = False
+        If String.IsNullOrWhiteSpace(loadedComponent) OrElse
+           Not String.Equals(loadedComponent, txtComponentID.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then Return False
+
+        Dim pn As String = txtPN.Text.Trim()
+        Dim mfg As String = txtMfgPN.Text.Trim()
+        If pn.Length = 0 OrElse pn.Length > 50 OrElse mfg.Length = 0 Then Return False
+        Dim allowed As New System.Collections.Generic.HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim matching As New System.Collections.Generic.HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Try
+            Using cn As SqlConnection = Datalayer.GetConnection1()
+                Using cmd As New SqlCommand("SELECT DISTINCT MfgPN, msllevel FROM dbo.TblPNDetail WHERE UnigenPN=@PN AND Approval=1 AND Activated=1", cn)
+                    cmd.CommandTimeout = 30
+                    cmd.Parameters.Add("@PN", SqlDbType.NVarChar, 50).Value = pn
+                    cn.Open()
+                    Using rd As SqlDataReader = cmd.ExecuteReader()
+                        While rd.Read()
+                            Dim level As String = CanonicalDevMsl(Convert.ToString(rd("msllevel")))
+                            If level.Length = 0 Then Continue While
+                            allowed.Add(level)
+                            If String.Equals(Convert.ToString(rd("MfgPN")).Trim(), mfg, StringComparison.OrdinalIgnoreCase) Then matching.Add(level)
+                        End While
+                    End Using
+                End Using
+            End Using
+            Dim order As String() = {"MSL 1", "MSL 2", "MSL 2a", "MSL 3", "MSL 4", "MSL 5", "MSL 5a", "MSL 6"}
+            For Each level As String In order
+                If allowed.Contains(level) Then devMslCombo.Items.Add(level)
+            Next
+            If devMslCombo.Items.Count = 0 Then
+                MessageBox.Show("Không có MSL hợp lệ đã phê duyệt trong WI cho UGPN " & pn & ". Vui lòng liên hệ QA.")
+                Return False
+            End If
+            devMslPn = pn
+            devMslMfgPn = mfg
+            devMslCombo.Enabled = True
+            If matching.Count = 1 Then
+                For Each level As String In matching
+                    devMslWiDefault = level
+                Next
+                devMslCombo.SelectedItem = devMslWiDefault
+            ElseIf devMslCombo.Items.Count = 1 Then
+                devMslCombo.SelectedIndex = 0
+            Else
+                devMslCombo.SelectedIndex = -1 ' Ambiguous or missing exact MfgPN: OP chooses explicitly.
+            End If
+            Return True
+        Catch ex As Exception
+            ResetDevMslChoice()
+            MessageBox.Show("Không tải được danh sách MSL từ WI: " & ex.Message)
+            Return False
+        End Try
+    End Function
+
+    Private Sub RefreshReturnMslMode(sender As Object, e As EventArgs) Handles chkDEV.CheckedChanged, radpcb.CheckedChanged
+        If devMslCombo Is Nothing Then Return
+        If UseDevMslSelection() Then
+            LoadDevMslChoices()
+        Else
+            ResetDevMslChoice()
+            devMslCombo.Visible = False
+            txtMSL.Visible = True
+            If String.IsNullOrWhiteSpace(loadedComponent) OrElse
+               Not String.Equals(loadedComponent, txtComponentID.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then Return
+            If Not radpcb.Checked Then
+                txtMSL.Text = GetMSL_FromCloudSafely(txtPN.Text.Trim())
+            Else
+                txtMSL.Text = GetMSL_FromWI_Safely(txtPN.Text.Trim(), txtMfgPN.Text.Trim(), False)
+            End If
+        End If
+    End Sub
+
+    Private Sub InvalidateDevMslOnMaterialChange(sender As Object, e As EventArgs) Handles txtPN.TextChanged, txtMfgPN.TextChanged
+        If devMslCombo Is Nothing OrElse Not UseDevMslSelection() Then Return
+        ResetDevMslChoice()
+    End Sub
+
+    Private Function ValidateDevMslChoice() As Boolean
+        If Not UseDevMslSelection() Then Return True
+        If devMslCombo IsNot Nothing AndAlso devMslCombo.Enabled AndAlso
+           devMslCombo.SelectedIndex >= 0 AndAlso loadedComponent.Length > 0 AndAlso
+           String.Equals(loadedComponent, txtComponentID.Text.Trim(), StringComparison.OrdinalIgnoreCase) AndAlso
+           String.Equals(devMslPn, txtPN.Text.Trim(), StringComparison.OrdinalIgnoreCase) AndAlso
+           String.Equals(devMslMfgPn, txtMfgPN.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then
+            txtMSL.Text = CStr(devMslCombo.SelectedItem)
+            Return True
+        End If
+        MessageBox.Show("Vui lòng scan lại ComponentID và chọn MSL trong danh sách WI trước khi lưu/in.")
+        Return False
+    End Function
     Private Sub tbnSearch_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles tbnSearch.Click
         Search()
     End Sub
@@ -30,6 +183,9 @@ Public Class frmReturnFromProduct
     Private Sub Search()
         Try
             Dim componentId As String = txtComponentID.Text.Trim()
+            loadedComponent = ""
+            loadedOriginalMsl = ""
+            ResetDevMslChoice()
 
             '========================
             ' 1) Lấy dữ liệu: ưu tiên Product, fallback Reprint
@@ -67,6 +223,8 @@ Public Class frmReturnFromProduct
 
             ' ParentComponentID
             ParentComponentID = componentId
+            loadedComponent = componentId
+            loadedOriginalMsl = GetStr(r, "MSL")
 
             ' Description / Vendor
             txtDescription.Text = GetStr(r, "Description")
@@ -77,7 +235,9 @@ Public Class frmReturnFromProduct
             '========================
             Dim mslText As String = ""
 
-            If radOther.Checked = True Then
+            If UseDevMslSelection() Then
+                If Not LoadDevMslChoices() Then Exit Sub
+            ElseIf radOther.Checked = True Then
                 mslText = GetMSL_FromCloudSafely(txtPN.Text.Trim())
                 txtMSL.Text = mslText
             Else
@@ -895,7 +1055,13 @@ Public Class frmReturnFromProduct
 
 
     Private Sub Save()
-        Using scope As IDisposable = Datalayer.BeginAuditOperation("Return ComponentID from product and print labels.")
+        If Not ValidateDevMslChoice() Then Return
+        Dim reason As String = "Return ComponentID from product and print labels."
+        If UseDevMslSelection() Then
+            reason &= " DEV MSL: parent=" & loadedComponent & "; previous=" & loadedOriginalMsl &
+                      "; WI exact=" & devMslWiDefault & "; selected=" & txtMSL.Text.Trim()
+        End If
+        Using scope As IDisposable = Datalayer.BeginAuditOperation(reason)
             SaveCore()
         End Using
     End Sub
@@ -912,6 +1078,7 @@ Public Class frmReturnFromProduct
         ' Parse số lượng theo đúng type Integer (không lệch dữ liệu)
         Dim qtyPerPackage As Integer = ParseIntSafe(txtQtyPackage.Text)
         Dim dev As Integer = If(chkDEV.Checked, 1, 0)
+        Dim selectedDevMsl As String = If(UseDevMslSelection(), SafeTrim(txtMSL.Text), "")
 
         Dim dsControlID As DataSet = Nothing
 
@@ -933,7 +1100,7 @@ Public Class frmReturnFromProduct
             UserName:=SafeUpper(lblUser.Text),
             Loc:=SafeUpper(txtLoc.Text),
             ParentComponentID:=SafeTrim(ParentComponentID),
-            MSL:=SafeTrim(txtMSL.Text),
+            MSL:=If(UseDevMslSelection(), selectedDevMsl, SafeTrim(txtMSL.Text)),
             Tier:=SafeUpper(txtTier.Text),
             Receipt_num:=SafeTrim(txtReceipt_num.Text),
             COO:=SafeUpper(txtCOO.Text),
@@ -944,6 +1111,14 @@ Public Class frmReturnFromProduct
 
             If dsControlID Is Nothing OrElse dsControlID.Tables.Count = 0 OrElse dsControlID.Tables(0).Rows.Count = 0 Then
                 Throw New Exception("InsertNewComponent2_fromproduct không trả về dữ liệu dsControlID.")
+            End If
+
+            If UseDevMslSelection() Then
+                For Each savedRow As DataRow In dsControlID.Tables(0).Rows
+                    If Not String.Equals(GetStr(savedRow, "MSL"), selectedDevMsl, StringComparison.OrdinalIgnoreCase) Then
+                        Throw New InvalidOperationException("MSL lưu SQL không khớp MSL đã chọn. Dừng in; ComponentID có thể đã được tạo, vui lòng liên hệ IT.")
+                    End If
+                Next
             End If
 
             '========================================================
@@ -983,7 +1158,9 @@ Public Class frmReturnFromProduct
             Dim cust As String = SafeUpper(txtCustomer.Text)
             ' Nếu radpcb => lấy MSL từ WI (chỉ 1 lần), tránh gọi trong mỗi tem
             Dim mslForPrint As String = ""
-            If radOther.Checked = True Then
+            If UseDevMslSelection() Then
+                mslForPrint = selectedDevMsl
+            ElseIf radOther.Checked = True Then
                 mslForPrint = SafeTrim(txtMSL.Text)
             ElseIf radpcb.Checked = True Then
                 ' Lấy thông tin từ row đầu (vì PN/MfgPN thường giống nhau theo lô)
@@ -1307,11 +1484,16 @@ Public Class frmReturnFromProduct
         ModVar.Return_Product = "OK"
         lblUser.text=Datalayer.LoginName 
         chkDEV.Checked = False
+        InitDevMslCombo()
 
     End Sub
 
     Private Sub txtComponentID_TextChanged(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles txtComponentID.TextChanged
-
+        If Not String.Equals(loadedComponent, txtComponentID.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then
+            loadedComponent = ""
+            loadedOriginalMsl = ""
+            ResetDevMslChoice()
+        End If
     End Sub
 
 
